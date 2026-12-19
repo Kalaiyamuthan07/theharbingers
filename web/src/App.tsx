@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { ScenarioImport } from "./pages/ScenarioImport";
 
-type TabId = "command" | "compare" | "models" | "quality" | "whatif" | "import";
+type TabId = "simulate" | "compare" | "models" | "data" | "whatif" | "import";
+
+const STRATEGY_LABEL: Record<string, string> = {
+  B0: "No Action",
+  B2: "Nearest Front",
+  O1: "Risk-Weighted",
+  O2: "Look-Ahead",
+  O3: "Look-Ahead + Firebreaks"
+};
 
 function drawGrid(
   canvas: HTMLCanvasElement | null,
@@ -20,7 +28,6 @@ function drawGrid(
   for (let r = 0; r < h; r++) {
     for (let c = 0; c < w; c++) {
       if (mode === "prob") {
-        // High-contrast color-blind-safe sequential ramp on crisp white base
         const p = Math.max(0, Math.min(1, grid[r][c]));
         const red = Math.round(241 + (180 - 241) * p);
         const green = Math.round(245 + (60 - 245) * p);
@@ -31,11 +38,11 @@ function drawGrid(
         const shade = elev
           ? Math.max(0, Math.min(28, Math.round(((elev[r][c] - 1600) / 700) * 28)))
           : 0;
-        if (st === 1) ctx.fillStyle = "#ea580c"; // burning
-        else if (st === 2) ctx.fillStyle = "#475569"; // burned
-        else if (st === 3) ctx.fillStyle = "#0284c7"; // suppressed
-        else if (st === 4) ctx.fillStyle = "#ca8a04"; // firebreak
-        else ctx.fillStyle = `rgb(${214 - shade},${228 - shade},${212 - shade})`; // hillshade terrain
+        if (st === 1) ctx.fillStyle = "#ea580c";
+        else if (st === 2) ctx.fillStyle = "#475569";
+        else if (st === 3) ctx.fillStyle = "#0284c7";
+        else if (st === 4) ctx.fillStyle = "#ca8a04";
+        else ctx.fillStyle = `rgb(${214 - shade},${228 - shade},${212 - shade})`;
       }
       ctx.fillRect(c * s, r * s, s, s);
     }
@@ -51,7 +58,7 @@ interface SimResponse {
   config_hash: string;
 }
 
-function CommandCenterTab() {
+function SimulateTab() {
   const [strategy, setStrategy] = useState("O1");
   const [data, setData] = useState<SimResponse | null>(null);
   const [t, setT] = useState(0);
@@ -94,24 +101,19 @@ function CommandCenterTab() {
   return (
     <>
       <div className="page-header">
-        <div>
-          <h2 className="page-title">Command Center</h2>
-          <p className="page-desc">
-            64 × 64 grid · 100 m cells (1.0 ha) · 10-minute step · Hillshade terrain from local DEM
-          </p>
-        </div>
+        <h2 className="page-title">Simulate</h2>
         <div className="controls-row">
           <select
             className="select-input"
-            aria-label="Dispatch strategy"
+            aria-label="Strategy"
             value={strategy}
             onChange={(e) => setStrategy(e.target.value)}
           >
-            <option value="B0">B0 — No Action</option>
-            <option value="B2">B2 — Nearest Front Greedy</option>
-            <option value="O1">O1 — Risk-Weighted Hungarian</option>
-            <option value="O2">O2 — Surrogate Look-Ahead</option>
-            <option value="O3">O3 — Look-Ahead + Firebreaks</option>
+            <option value="B0">No Action</option>
+            <option value="B2">Nearest Front</option>
+            <option value="O1">Risk-Weighted</option>
+            <option value="O2">Look-Ahead</option>
+            <option value="O3">Look-Ahead + Firebreaks</option>
           </select>
           <button
             className="btn btn-primary"
@@ -121,33 +123,27 @@ function CommandCenterTab() {
             {playing ? "Pause" : "Play"}
           </button>
           <button className="btn" disabled={busy} onClick={() => void runSim()}>
-            {busy ? "Running…" : "Re-run"}
+            {busy ? "Running" : "Reset"}
           </button>
         </div>
       </div>
 
       <div className="grid-kpi">
         <div className="kpi-card">
-          <div className="kpi-label">Final Burned Area</div>
-          <div className="kpi-value">{data ? `${data.burned_area_ha.toFixed(0)} ha` : "—"}</div>
-          <div className="kpi-sub">Strategy: {strategy}</div>
+          <div className="kpi-label">Burned Area</div>
+          <div className="kpi-value">{data ? `${data.burned_area_ha.toFixed(0)} ha` : "0 ha"}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Drops Used</div>
-          <div className="kpi-value">{data ? data.drops_used : "—"}</div>
-          <div className="kpi-sub">Capacity &amp; cooldown enforced</div>
+          <div className="kpi-value">{data ? data.drops_used : "0"}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Unit Travel</div>
-          <div className="kpi-value">{data ? `${(data.travel_distance_m / 1000).toFixed(2)} km` : "—"}</div>
-          <div className="kpi-sub">Cumulative fleet distance</div>
+          <div className="kpi-label">Distance</div>
+          <div className="kpi-value">{data ? `${(data.travel_distance_m / 1000).toFixed(1)} km` : "0 km"}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Replay Hash</div>
-          <div className="kpi-value mono" style={{ fontSize: 16, paddingTop: 6 }}>
-            {data ? data.config_hash : "—"}
-          </div>
-          <div className="kpi-sub">Deterministic seed 42</div>
+          <div className="kpi-label">Time</div>
+          <div className="kpi-value">{t * 10} min</div>
         </div>
       </div>
 
@@ -167,33 +163,27 @@ function CommandCenterTab() {
           </div>
 
           <div>
-            <h3 className="card-title">Simulation Timeline</h3>
+            <h3 className="card-title">Timeline</h3>
             {data ? (
-              <>
-                <div className="slider-group">
-                  <div className="slider-label">
-                    <span>Step {t} of {data.frames.length - 1}</span>
-                    <span className="mono">{t * 10} min</span>
-                  </div>
-                  <input
-                    type="range"
-                    aria-label="Timeline step"
-                    min={0}
-                    max={data.frames.length - 1}
-                    value={t}
-                    onChange={(e) => {
-                      setPlaying(false);
-                      setT(Number(e.target.value));
-                    }}
-                  />
+              <div className="slider-group">
+                <div className="slider-label">
+                  <span>Step {t}</span>
+                  <span className="mono">{data.frames.length - 1} max</span>
                 </div>
-                <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 12 }}>
-                  Fire propagation is driven by terrain slope, fuel density, fuel moisture,
-                  and meteorological wind direction (blowing FROM degrees).
-                </p>
-              </>
+                <input
+                  type="range"
+                  aria-label="Timeline step"
+                  min={0}
+                  max={data.frames.length - 1}
+                  value={t}
+                  onChange={(e) => {
+                    setPlaying(false);
+                    setT(Number(e.target.value));
+                  }}
+                />
+              </div>
             ) : (
-              <p style={{ color: "var(--muted)" }}>Loading simulation frames…</p>
+              <p style={{ color: "var(--muted)" }}>Loading simulation</p>
             )}
           </div>
         </div>
@@ -220,47 +210,35 @@ function CompareTab() {
   return (
     <>
       <div className="page-header">
-        <div>
-          <h2 className="page-title">Compare Strategies</h2>
-          <p className="page-desc">
-            Paired multi-seed benchmark ({data?.n_seeds ?? "—"} seeds) with 95% bootstrap confidence intervals
-          </p>
-        </div>
+        <h2 className="page-title">Compare</h2>
       </div>
 
       <div className="card">
-        <h3 className="card-title">Paired Benchmark Summary</h3>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
                 <th>Strategy</th>
-                <th className="num">Burned Area (ha, 95% CI)</th>
-                <th className="num">Contained Rate</th>
-                <th className="num">Mean Drops</th>
-                <th className="num">Reduction vs B0</th>
+                <th className="num">Burned (ha)</th>
+                <th className="num">Contained</th>
+                <th className="num">Drops</th>
+                <th className="num">Reduction</th>
               </tr>
             </thead>
             <tbody>
               {Object.entries(summary).map(([sid, m]) => {
-                const ba = m.burned_area_ha as
-                  | { mean: number; ci_low: number; ci_high: number }
-                  | undefined;
+                const ba = m.burned_area_ha as { mean: number } | undefined;
                 const dr = m.drops_used as { mean: number } | undefined;
                 const red = Number(m.reduction_vs_B0_pct ?? 0);
                 return (
                   <tr key={sid}>
-                    <td><strong>{sid}</strong></td>
-                    <td className="num mono">
-                      {ba
-                        ? `${ba.mean.toFixed(2)} [${ba.ci_low.toFixed(1)}, ${ba.ci_high.toFixed(1)}]`
-                        : String(m.mean_burned_ha ?? "—")}
-                    </td>
+                    <td><strong>{STRATEGY_LABEL[sid] ?? sid}</strong></td>
+                    <td className="num mono">{ba ? ba.mean.toFixed(1) : String(m.mean_burned_ha ?? "")}</td>
                     <td className="num">{Math.round(Number(m.contained_rate ?? 0) * 100)}%</td>
-                    <td className="num">{dr ? dr.mean.toFixed(2) : String(m.mean_drops ?? "—")}</td>
+                    <td className="num mono">{dr ? dr.mean.toFixed(1) : String(m.mean_drops ?? "")}</td>
                     <td className="num">
                       <span className={`pill ${red > 0 ? "pill-ok" : "pill-neutral"}`}>
-                        {red > 0 ? `-${red}%` : "0%"}
+                        {red > 0 ? `${red}%` : "Baseline"}
                       </span>
                     </td>
                   </tr>
@@ -273,7 +251,7 @@ function CompareTab() {
 
       {pareto.length > 0 && (
         <div className="card">
-          <h3 className="card-title">Pareto View — Burned Area vs. Unit Count</h3>
+          <h3 className="card-title">Fleet Size</h3>
           {pareto.map((p) => (
             <div key={p.n_units} className="bar-row">
               <span>{p.n_units} unit{p.n_units > 1 ? "s" : ""}</span>
@@ -289,8 +267,11 @@ function CompareTab() {
   );
 }
 
-function ModelLabTab() {
-  const [models, setModels] = useState<Record<string, unknown> | null>(null);
+function ModelsTab() {
+  const [models, setModels] = useState<{
+    ignition?: Record<string, Record<string, number>>;
+    spread?: { horizons?: Record<string, Record<string, Record<string, number>>> };
+  } | null>(null);
   const [explain, setExplain] = useState<{ feature: string; importance: number }[]>([]);
 
   useEffect(() => {
@@ -302,22 +283,47 @@ function ModelLabTab() {
   }, []);
 
   const maxImp = Math.max(...explain.map((e) => e.importance), 0.01);
+  const spread6h = models?.spread?.horizons?.["6h"];
 
   return (
     <>
       <div className="page-header">
-        <div>
-          <h2 className="page-title">Model Lab</h2>
-          <p className="page-desc">
-            PyTorch models tracked offline in MLflow · Holdout metrics flagged as synthetic
-          </p>
-        </div>
-        <span className="pill pill-warn">Synthetic Holdout</span>
+        <h2 className="page-title">Models</h2>
       </div>
 
       <div className="split-equal">
         <div className="card">
-          <h3 className="card-title">IgnitionMLP Feature Importance</h3>
+          <h3 className="card-title">Spread Forecast (6h)</h3>
+          {spread6h ? (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th className="num">IoU</th>
+                    <th className="num">F1</th>
+                    <th className="num">Brier</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(spread6h).map(([name, m]) => (
+                    <tr key={name}>
+                      <td><strong>{name.replaceAll("_", " ")}</strong></td>
+                      <td className="num mono">{m.iou?.toFixed(3)}</td>
+                      <td className="num mono">{m.dice_f1?.toFixed(3)}</td>
+                      <td className="num mono">{m.brier?.toFixed(4)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p style={{ color: "var(--muted)" }}>Loading metrics</p>
+          )}
+        </div>
+
+        <div className="card">
+          <h3 className="card-title">Feature Importance</h3>
           {explain.length > 0 ? (
             explain.map((e) => (
               <div key={e.feature} className="bar-row">
@@ -326,44 +332,81 @@ function ModelLabTab() {
                   <div className="bar-fill" style={{ width: `${(e.importance / maxImp) * 100}%` }} />
                 </div>
                 <span className="mono" style={{ textAlign: "right" }}>
-                  {(e.importance * 100).toFixed(1)}%
+                  {(e.importance * 100).toFixed(0)}%
                 </span>
               </div>
             ))
           ) : (
-            <p style={{ color: "var(--muted)" }}>No feature importance available yet.</p>
+            <p style={{ color: "var(--muted)" }}>Loading</p>
           )}
         </div>
-
-        <div className="card">
-          <h3 className="card-title">Full Evaluation Metrics</h3>
-          <pre className="code-block">{JSON.stringify(models, null, 2)}</pre>
-        </div>
       </div>
+
+      <details className="card">
+        <summary style={{ cursor: "pointer", fontWeight: 600 }}>Raw Metrics JSON</summary>
+        <pre className="code-block" style={{ marginTop: 12 }}>{JSON.stringify(models, null, 2)}</pre>
+      </details>
     </>
   );
 }
 
-function DataQualityTab() {
-  const [drift, setDrift] = useState<Record<string, unknown> | null>(null);
+function DataTab() {
+  const [drift, setDrift] = useState<{
+    drift?: { overall_status?: string; max_psi?: number; features?: Record<string, { psi: number; status: string; ref_mean: number; cur_mean: number }> };
+  } | null>(null);
+
   useEffect(() => {
     void fetch("/data/drift").then((r) => r.json()).then(setDrift).catch(() => {});
   }, []);
 
+  const features = drift?.drift?.features ?? {};
+
   return (
     <>
       <div className="page-header">
-        <div>
-          <h2 className="page-title">Data Quality &amp; Drift</h2>
-          <p className="page-desc">
-            Population Stability Index (PSI) drift check and latest cleaning audit summary
-          </p>
+        <h2 className="page-title">Data</h2>
+        {drift?.drift?.overall_status && (
+          <span className={`pill ${drift.drift.overall_status === "low" ? "pill-ok" : "pill-warn"}`}>
+            Drift: {drift.drift.overall_status}
+          </span>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th className="num">Baseline Mean</th>
+                <th className="num">Current Mean</th>
+                <th className="num">PSI</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(features).map(([name, f]) => (
+                <tr key={name}>
+                  <td className="mono">{name}</td>
+                  <td className="num mono">{f.ref_mean}</td>
+                  <td className="num mono">{f.cur_mean}</td>
+                  <td className="num mono">{f.psi}</td>
+                  <td>
+                    <span className={`pill ${f.status === "low" ? "pill-ok" : "pill-warn"}`}>
+                      {f.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
-      <div className="card">
-        <h3 className="card-title">Latest Drift &amp; Quality Report</h3>
-        <pre className="code-block">{JSON.stringify(drift, null, 2)}</pre>
-      </div>
+
+      <details className="card">
+        <summary style={{ cursor: "pointer", fontWeight: 600 }}>Raw Report JSON</summary>
+        <pre className="code-block" style={{ marginTop: 12 }}>{JSON.stringify(drift, null, 2)}</pre>
+      </details>
     </>
   );
 }
@@ -405,12 +448,7 @@ function WhatIfTab() {
   return (
     <>
       <div className="page-header">
-        <div>
-          <h2 className="page-title">What-If Analysis</h2>
-          <p className="page-desc">
-            Sub-second ensemble burn-probability fan with adaptive wind-shift replanning
-          </p>
-        </div>
+        <h2 className="page-title">What-If</h2>
       </div>
 
       <div className="card">
@@ -420,14 +458,12 @@ function WhatIfTab() {
               <canvas ref={ref} className="sim-canvas" />
             </div>
             <div className="legend">
-              <span className="legend-item"><span className="swatch" style={{ background: "#f1f5f9" }} /> P = 0.0</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#d29678" }} /> P = 0.5</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#b43c0f" }} /> P = 1.0</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#f1f5f9" }} /> Low risk</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#b43c0f" }} /> High risk</span>
             </div>
           </div>
 
           <div>
-            <h3 className="card-title">Environmental Parameters</h3>
             <div className="slider-group">
               <div className="slider-label">
                 <span>Wind Speed</span>
@@ -461,15 +497,13 @@ function WhatIfTab() {
               <div className="grid-kpi" style={{ marginTop: 16 }}>
                 <div className="kpi-card">
                   <div className="kpi-label">Expected Burned</div>
-                  <div className="kpi-value">{res.burned_area_ci.mean.toFixed(1)} ha</div>
-                  <div className="kpi-sub">
-                    95% CI [{res.burned_area_ci.ci_low.toFixed(1)}, {res.burned_area_ci.ci_high.toFixed(1)}]
-                  </div>
+                  <div className="kpi-value">{res.burned_area_ci.mean.toFixed(0)} ha</div>
                 </div>
                 <div className="kpi-card">
-                  <div className="kpi-label">Replan Marker</div>
-                  <div className="kpi-value">Step {res.replan_marker_step}</div>
-                  <div className="kpi-sub mono">{res.config_hash}</div>
+                  <div className="kpi-label">Range</div>
+                  <div className="kpi-value" style={{ fontSize: 16, paddingTop: 4 }}>
+                    {res.burned_area_ci.ci_low.toFixed(0)} to {res.burned_area_ci.ci_high.toFixed(0)} ha
+                  </div>
                 </div>
               </div>
             )}
@@ -481,14 +515,14 @@ function WhatIfTab() {
 }
 
 export function App() {
-  const [tab, setTab] = useState<TabId>("command");
+  const [tab, setTab] = useState<TabId>("simulate");
   const tabs: { id: TabId; label: string }[] = [
-    { id: "command", label: "Command Center" },
+    { id: "simulate", label: "Simulate" },
     { id: "compare", label: "Compare" },
-    { id: "models", label: "Model Lab" },
-    { id: "quality", label: "Data Quality" },
+    { id: "models", label: "Models" },
+    { id: "data", label: "Data" },
     { id: "whatif", label: "What-If" },
-    { id: "import", label: "Scenario Import" }
+    { id: "import", label: "Import" }
   ];
 
   return (
@@ -496,19 +530,11 @@ export function App() {
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand-row">
-            <div className="brand-group">
-              <h1 className="brand-title">
-                <span className="brand-mark" aria-hidden="true" />
-                Fireline
-              </h1>
-              <span className="brand-subtitle">
-                Wildfire Simulation &amp; Containment Intelligence
-              </span>
-            </div>
-            <span className="status-badge">
-              <span className="status-dot" aria-hidden="true" />
-              Offline OK
-            </span>
+            <h1 className="brand-title">
+              <span className="brand-mark" aria-hidden="true" />
+              Fireline
+            </h1>
+            <span className="status-badge">Offline</span>
           </div>
           <nav className="tab-bar" aria-label="Primary navigation">
             {tabs.map((item) => (
@@ -525,18 +551,13 @@ export function App() {
       </header>
 
       <main className="main-content">
-        {tab === "command" && <CommandCenterTab />}
+        {tab === "simulate" && <SimulateTab />}
         {tab === "compare" && <CompareTab />}
-        {tab === "models" && <ModelLabTab />}
-        {tab === "quality" && <DataQualityTab />}
+        {tab === "models" && <ModelsTab />}
+        {tab === "data" && <DataTab />}
         {tab === "whatif" && <WhatIfTab />}
         {tab === "import" && <ScenarioImport />}
       </main>
-
-      <footer className="footer">
-        <span>Fireline v0.2 · 64 × 64 grid · 100 m / cell · 10-minute step</span>
-        <span>PyTorch · Zero external CDN / map tile requests</span>
-      </footer>
     </div>
   );
 }

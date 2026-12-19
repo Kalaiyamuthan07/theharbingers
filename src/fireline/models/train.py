@@ -33,9 +33,19 @@ def load_models_config(path: str | Path = "configs/models.yaml") -> dict[str, An
         return yaml.safe_load(f) or {}
 
 
+def _bce_dice_loss(logits: torch.Tensor, targets: torch.Tensor, eps: float = 1e-5) -> torch.Tensor:
+    """Combined BCE + soft Dice loss to boost IoU/Dice on sparse fire masks."""
+    bce = nn.functional.binary_cross_entropy_with_logits(logits, targets)
+    probs = torch.sigmoid(logits)
+    inter = (probs * targets).sum(dim=(2, 3))
+    denom = probs.sum(dim=(2, 3)) + targets.sum(dim=(2, 3))
+    dice_loss = 1.0 - ((2.0 * inter + eps) / (denom + eps)).mean()
+    return 0.5 * bce + 0.5 * dice_loss
+
+
 def generate_synthetic_datasets(
     out_dir: str | Path = "data/processed/synthetic",
-    n_episodes: int = 48,
+    n_episodes: int = 160,
     seed: int = 42,
     sim_cfg_path: str | Path = "configs/sim.yaml",
 ) -> dict[str, Path]:
@@ -57,9 +67,9 @@ def generate_synthetic_datasets(
     horizons = (6, 18, 36)
     targets_by_h: dict[int, torch.Tensor] = {}
 
-    # Compute physics-only ensemble probability baseline from 4 Monte Carlo rollouts
+    # Compute physics-only ensemble probability baseline from 8 Monte Carlo rollouts
     p_phys_acc = torch.zeros((n_episodes, len(horizons), sim.h, sim.w), dtype=torch.float32)
-    n_mc = 4
+    n_mc = 8
     for mc in range(n_mc):
         mc_gen = torch.Generator(device=sim.device).manual_seed(seed + 10_000 + mc)
         cur = batch
@@ -105,9 +115,9 @@ def generate_synthetic_datasets(
         is_synthetic=np.array(True),
     )
 
-    # Generate synthetic tabular ignition dataset (4000 rows, physically driven label)
+    # Generate synthetic tabular ignition dataset (8000 rows, non-linear interactions)
     rng = np.random.default_rng(seed)
-    n_tab = 4000
+    n_tab = 8000
     temp_c = rng.uniform(14.0, 44.0, n_tab)
     rh = rng.uniform(0.12, 0.90, n_tab)
     wind_mps = rng.uniform(0.5, 16.0, n_tab)
@@ -117,24 +127,51 @@ def generate_synthetic_datasets(
     dist_road_km = rng.exponential(1.2, n_tab)
     pop_density = rng.uniform(0.0, 1.0, n_tab)
 
+    dryness = np.clip(1.0 - fuel_moist / 0.38, 0.0, 1.0)
+    wind_x_dry = (wind_mps / 10.0) * dryness
+    vpd_proxy = (temp_c / 35.0) * (1.0 - rh)
     logit = (
-        -1.2
-        + 0.09 * (temp_c - 28.0)
-        - 3.8 * (fuel_moist - 0.16)
-        + 0.14 * (wind_mps - 5.0)
-        + 1.5 * (ndvi - 0.45)
+        -1.6
+        + 0.07 * (temp_c - 28.0)
+        - 3.4 * (fuel_moist - 0.16)
+        + 1.9 * (wind_x_dry - 0.35)
+        + 1.2 * (vpd_proxy - 0.45)
+        + 1.3 * (ndvi - 0.45)
         + 0.025 * slope_deg
         - 0.25 * dist_road_km
         + 0.6 * pop_density
+        + 0.8 * ((ndvi > 0.6) & (fuel_moist < 0.15)).astype(np.float64)
     )
     prob = 1.0 / (1.0 + np.exp(-logit))
     y_tab = (rng.random(n_tab) < prob).astype(np.float32)
 
     X_tab = np.column_stack(
-        [temp_c, rh, wind_mps, fuel_moist, ndvi, slope_deg, dist_road_km, pop_density]
+        [
+            temp_c,
+            rh,
+            wind_mps,
+            fuel_moist,
+            ndvi,
+            slope_deg,
+            dist_road_km,
+            pop_density,
+            wind_x_dry,
+            vpd_proxy,
+        ]
     ).astype(np.float32)
     feature_names = np.array(
-        ["temp_c", "humidity", "wind_speed", "fuel_moisture", "ndvi", "slope", "dist_road", "pop"]
+        [
+            "temp_c",
+            "humidity",
+            "wind_speed",
+            "fuel_moisture",
+            "ndvi",
+            "slope",
+            "dist_road",
+            "pop",
+            "wind_x_dry",
+            "vpd_proxy",
+        ]
     )
 
     ign_path = out_p / "ignition_tabular.npz"
@@ -315,7 +352,7 @@ def train_and_evaluate_spread(
         base_channels=int(m_cfg["base_channels"]),
     )
     opt = torch.optim.Adam(model.parameters(), lr=float(m_cfg["lr"]))
-    crit = nn.BCEWithLogitsLoss()
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, use_epochs))
     loader = DataLoader(
         TensorDataset(torch.from_numpy(x_tr), torch.from_numpy(p_tr), torch.from_numpy(y_tr)),
         batch_size=int(m_cfg["batch_size"]),
@@ -327,9 +364,10 @@ def train_and_evaluate_spread(
         for xb, pb, yb in loader:
             opt.zero_grad()
             logits = model(xb, pb)
-            loss = crit(logits, yb)
+            loss = _bce_dice_loss(logits, yb)
             loss.backward()
             opt.step()
+        sched.step()
 
     model.eval()
     with torch.no_grad():

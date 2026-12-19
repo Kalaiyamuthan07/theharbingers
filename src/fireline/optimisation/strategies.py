@@ -79,16 +79,22 @@ class B2NearestFrontGreedy(Strategy):
 class O1RiskHungarian(Strategy):
     strategy_id = "O1"
 
-    def __init__(self, travel_cost_weight: float = 0.25, top_k: int = 16) -> None:
+    def __init__(self, travel_cost_weight: float = 0.55, top_k: int = 16) -> None:
         self.travel_cost_weight = travel_cost_weight
         self.top_k = top_k
 
     def act(self, ctx: StrategyContext) -> list[UnitAction]:
-        burning = ctx.batch.state[0].cpu().numpy() == BURNING
+        from scipy.ndimage import binary_dilation
+
+        state_np = ctx.batch.state[0].cpu().numpy()
+        burning = state_np == BURNING
+        unburned = state_np == 0
+        # Target active perimeter cells (burning cells adjacent to unburned fuel)
+        perimeter = burning & binary_dilation(unburned)
+        active_mask = perimeter if np.any(perimeter) else burning
         probs = ctx.sim.compute_ignition_probs(ctx.batch)[0].cpu().numpy()
-        # Local threat = immediate spread potential + asset value weighting
-        threat_map = (0.4 * ctx.asset_value + 0.6 * np.maximum(probs, burning.astype(np.float32)))
-        targets = top_k_threat_targets(burning, threat_map, top_k=self.top_k)
+        threat_map = 0.4 * ctx.asset_value + 0.6 * np.maximum(probs, active_mask.astype(np.float32))
+        targets = top_k_threat_targets(active_mask, threat_map, top_k=self.top_k)
         return hungarian_assign(ctx.units, targets, travel_cost_weight=self.travel_cost_weight)
 
 
@@ -98,7 +104,7 @@ class O2LookAheadHungarian(Strategy):
     def __init__(
         self,
         horizon_steps: int = 6,
-        travel_cost_weight: float = 0.20,
+        travel_cost_weight: float = 0.50,
         top_k: int = 16,
     ) -> None:
         self.horizon_steps = horizon_steps

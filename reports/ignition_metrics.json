@@ -1,18 +1,18 @@
 {
   "task": "ignition",
   "is_synthetic_holdout": true,
-  "mlflow_run_id": "29b52c5f14c24f7a96d706f7be3e0fcf",
+  "mlflow_run_id": "82a3fafd7512475793e15269727d62ba",
   "baseline_logreg": {
-    "auroc": 0.8027,
-    "pr_auc": 0.7603,
-    "brier": 0.18116,
-    "ece": 0.03116
+    "auroc": 0.814,
+    "pr_auc": 0.6693,
+    "brier": 0.15922,
+    "ece": 0.02826
   },
   "pytorch_mlp_calibrated": {
-    "auroc": 0.7957,
-    "pr_auc": 0.7572,
-    "brier": 0.18387,
-    "ece": 0.03833,
-    "temperature": 0.8973
+    "auroc": 0.8114,
+    "pr_auc": 0.6703,
+    "brier": 0.16019,
+    "ece": 0.03349,
+    "temperature": 1.1537
   }
 }

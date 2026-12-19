@@ -144,7 +144,9 @@ def run_episode(
             break
 
     final_state = batch.state[0].cpu().numpy()
-    burned_ha = float(((final_state == BURNING) | (final_state == BURNED)).sum())
+    burned_mask = (final_state == BURNING) | (final_state == BURNED)
+    burned_ha = float(burned_mask.sum())
+    assets_lost = float(asset_value[burned_mask].sum())
     drops = sum(u.drops_used for u in units)
     travel_m = sum(u.travel_cells for u in units) * sim.cell_size_m
     return {
@@ -152,6 +154,7 @@ def run_episode(
         "perturbation": perturbation,
         "seed": seed,
         "burned_area_ha": burned_ha,
+        "assets_lost": round(assets_lost, 2),
         "contained": containment_step is not None,
         "containment_step": containment_step if containment_step is not None else max_steps,
         "drops_used": drops,

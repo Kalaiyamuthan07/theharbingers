@@ -49,12 +49,14 @@ def run_paired_benchmark(
     for sid in strategies:
         eps = by_strat[sid]
         b = np.array([e["burned_area_ha"] for e in eps], dtype=np.float64)
+        a = np.array([e.get("assets_lost", 0.0) for e in eps], dtype=np.float64)
         c = np.array([e["containment_step"] for e in eps], dtype=np.float64)
         d = np.array([e["drops_used"] for e in eps], dtype=np.float64)
         t = np.array([e["travel_distance_m"] for e in eps], dtype=np.float64)
         burned_arrays[sid] = b
         summary[sid] = {
             "burned_area_ha": bootstrap_ci(b, seed=base_seed),
+            "assets_lost": bootstrap_ci(a, seed=base_seed),
             "containment_steps": bootstrap_ci(c, seed=base_seed),
             "drops_used": bootstrap_ci(d, seed=base_seed),
             "travel_distance_m": bootstrap_ci(t, seed=base_seed),
