@@ -74,13 +74,16 @@ export function ScenarioImport() {
     if (!h || !w) return;
     const ctx = canvasRef.current.getContext("2d");
     if (!ctx) return;
-    const scale = 8;
+    const scale = 9;
     canvasRef.current.width = w * scale;
     canvasRef.current.height = h * scale;
     for (let r = 0; r < h; r++) {
       for (let c = 0; c < w; c++) {
         const p = Math.max(0, Math.min(1, grid[r][c]));
-        ctx.fillStyle = `rgb(${Math.round(30 + 225 * p)},${Math.round(41 + 120 * p * (1 - p))},${Math.round(59 * (1 - p))})`;
+        const red = Math.round(241 + (180 - 241) * p);
+        const green = Math.round(245 + (60 - 245) * p);
+        const blue = Math.round(249 + (15 - 249) * p);
+        ctx.fillStyle = `rgb(${red},${green},${blue})`;
         ctx.fillRect(c * scale, r * scale, scale, scale);
       }
     }
@@ -122,142 +125,167 @@ export function ScenarioImport() {
     }
   }
 
-  const card: React.CSSProperties = {
-    background: "#1e293b",
-    border: "1px solid #334155",
-    borderRadius: 10,
-    padding: 16,
-    marginBottom: 16
-  };
-
   return (
-    <div style={{ maxWidth: 1080, margin: "0 auto", padding: 24 }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+    <>
+      <div className="page-header">
         <div>
-          <h1 style={{ margin: 0, color: "#fb923c" }}>Fireline — Scenario Import</h1>
-          <p style={{ margin: "4px 0 0", color: "#94a3b8" }}>
-            Import any region, user dataset, or organizer release with schema mapping, drift check, and paired comparison
+          <h2 className="page-title">Scenario Import</h2>
+          <p className="page-desc">
+            Import any region, dataset, or organizer release with schema mapping, PSI drift check, and paired evaluation
           </p>
         </div>
-        <span style={{ background: "#065f46", color: "#d1fae5", padding: "6px 12px", borderRadius: 6, fontWeight: 600, fontSize: 13 }}>
-          OFFLINE OK
-        </span>
-      </header>
+        <div className="controls-row">
+          <label htmlFor="scenario-picker" style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>
+            Scenarios
+          </label>
+          <select id="scenario-picker" className="select-input">
+            {scenarios.map((s) => (
+              <option key={s.scenario_id} value={s.scenario_id}>
+                {s.name} ({s.source})
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
 
-      <section style={card}>
-        <label htmlFor="scenario-picker" style={{ fontWeight: 600, marginRight: 10 }}>
-          Available Scenarios:
-        </label>
-        <select id="scenario-picker" style={{ background: "#0f172a", color: "#e2e8f0", padding: "6px 10px", borderRadius: 6 }}>
-          {scenarios.map((s) => (
-            <option key={s.scenario_id} value={s.scenario_id}>
-              {s.name} ({s.source})
-            </option>
-          ))}
-        </select>
-      </section>
-
-      <section
-        style={{ ...card, borderStyle: "dashed", textAlign: "center" }}
+      <div
+        className="dropzone"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
           void handleUpload(e.dataTransfer.files[0]);
         }}
       >
-        <p style={{ marginTop: 0 }}>Drop CSV / TSV / JSON / NPY / NPZ / GeoTIFF / NetCDF (max 25 MB)</p>
+        <p style={{ margin: "0 0 10px", fontWeight: 600, color: "var(--ink)" }}>
+          Drop scenario file to inspect schema &amp; units
+        </p>
+        <p style={{ margin: "0 0 14px", fontSize: 12, color: "var(--muted)" }}>
+          Supports CSV, TSV, JSON, NPY, NPZ, XLSX, GeoTIFF, NetCDF · Max 25 MB
+        </p>
         <input
           type="file"
           aria-label="Upload scenario dataset"
           accept=".csv,.tsv,.json,.npy,.npz,.xlsx,.tif,.tiff,.nc"
           onChange={(e) => void handleUpload(e.target.files?.[0])}
         />
-      </section>
+      </div>
 
-      {error && <div style={{ ...card, borderColor: "#ef4444", color: "#fecaca" }}>{error}</div>}
+      {error && <div className="notice-error">{error}</div>}
 
       {draft && (
-        <section style={card}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h2 style={{ margin: 0 }}>Schema Mapping — {draft.scenario_id}</h2>
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h3 className="card-title" style={{ marginBottom: 2 }}>
+                Schema Mapping — {draft.scenario_id}
+              </h3>
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                Review automatically detected columns and physical units before running.
+              </span>
+            </div>
             <button
+              className="btn btn-primary"
               disabled={busy}
               onClick={() => void handleConfirmAndAnalyse()}
-              style={{ background: "#ea580c", color: "#fff", border: "none", borderRadius: 6, padding: "8px 16px", fontWeight: 600, cursor: "pointer" }}
             >
-              {busy ? "Analysing..." : "Confirm & Analyse Scenario"}
+              {busy ? "Analysing…" : "Confirm & Analyse"}
             </button>
           </div>
-          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 12, fontSize: 14 }}>
-            <thead>
-              <tr style={{ textAlign: "left", borderBottom: "1px solid #475569" }}>
-                <th style={{ padding: 6 }}>Raw Column</th>
-                <th style={{ padding: 6 }}>Canonical</th>
-                <th style={{ padding: 6 }}>Confidence</th>
-                <th style={{ padding: 6 }}>Unit</th>
-                <th style={{ padding: 6 }}>Review</th>
-              </tr>
-            </thead>
-            <tbody>
-              {draft.mappings.map((m) => (
-                <tr key={m.raw_column} style={{ borderBottom: "1px solid #334155" }}>
-                  <td style={{ padding: 6 }}>{m.raw_column}</td>
-                  <td style={{ padding: 6 }}>{m.canonical_name ?? "unmapped"}</td>
-                  <td style={{ padding: 6 }}>{m.confidence}</td>
-                  <td style={{ padding: 6 }}>{m.detected_unit}</td>
-                  <td style={{ padding: 6, color: m.needs_confirmation ? "#facc15" : "#4ade80" }}>
-                    {m.needs_confirmation ? "Confirm" : "OK"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-
-      {result && (
-        <section style={{ ...card, display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 20 }}>
-          <div>
-            <h2 style={{ marginTop: 0 }}>+6h Burn Probability</h2>
-            <canvas ref={canvasRef} style={{ borderRadius: 6, border: "1px solid #475569", imageRendering: "pixelated" }} />
-            <p style={{ fontSize: 14 }}>
-              Expected: <b>{result.prediction.expected_burned_ha_6h} ha</b> (P10–P90: {result.prediction.p10_burned_ha_6h}–{result.prediction.p90_burned_ha_6h} ha)
-              <br />
-              Drift status (PSI): <b>{result.drift.overall_status}</b> (max={result.drift.max_psi})
-            </p>
-          </div>
-          <div>
-            <h2 style={{ marginTop: 0 }}>Paired Response (B0 vs B2 vs O3)</h2>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+          <div className="table-wrap">
+            <table className="data-table">
               <thead>
-                <tr style={{ textAlign: "left", borderBottom: "1px solid #475569" }}>
-                  <th style={{ padding: 6 }}>Strategy</th>
-                  <th style={{ padding: 6 }}>Burned (ha)</th>
-                  <th style={{ padding: 6 }}>Contained</th>
-                  <th style={{ padding: 6 }}>Drops</th>
-                  <th style={{ padding: 6 }}>vs B0</th>
+                <tr>
+                  <th>Raw Column</th>
+                  <th>Canonical Name</th>
+                  <th className="num">Confidence</th>
+                  <th>Detected Unit</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {Object.entries(result.strategy_kpis).map(([sid, k]) => (
-                  <tr key={sid} style={{ borderBottom: "1px solid #334155" }}>
-                    <td style={{ padding: 6 }}><b>{sid}</b></td>
-                    <td style={{ padding: 6 }}>{k.mean_burned_ha}</td>
-                    <td style={{ padding: 6 }}>{Math.round(k.contained_rate * 100)}%</td>
-                    <td style={{ padding: 6 }}>{k.mean_drops}</td>
-                    <td style={{ padding: 6, color: "#4ade80" }}>-{k.reduction_vs_B0_pct}%</td>
+                {draft.mappings.map((m) => (
+                  <tr key={m.raw_column}>
+                    <td className="mono">{m.raw_column}</td>
+                    <td>{m.canonical_name ?? "unmapped"}</td>
+                    <td className="num mono">{m.confidence.toFixed(2)}</td>
+                    <td className="mono">{m.detected_unit}</td>
+                    <td>
+                      <span className={`pill ${m.needs_confirmation ? "pill-warn" : "pill-ok"}`}>
+                        {m.needs_confirmation ? "Review" : "OK"}
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <div style={{ marginTop: 12 }}>
-              <a href={`/reports/${result.scenario_id}_report`} target="_blank" rel="noreferrer" style={{ color: "#38bdf8", fontWeight: 600 }}>
-                Open Printable Scenario Report ↗
-              </a>
+          </div>
+        </section>
+      )}
+
+      {result && (
+        <section className="card">
+          <div className="split-sim">
+            <div>
+              <h3 className="card-title">+6h Burn Probability</h3>
+              <div className="canvas-frame">
+                <canvas ref={canvasRef} className="sim-canvas" />
+              </div>
+              <div className="legend">
+                <span className="legend-item"><span className="swatch" style={{ background: "#f1f5f9" }} /> P = 0.0</span>
+                <span className="legend-item"><span className="swatch" style={{ background: "#b43c0f" }} /> P = 1.0</span>
+              </div>
+            </div>
+            <div>
+              <div className="card-header">
+                <h3 className="card-title" style={{ margin: 0 }}>Paired Response (B0 vs B2 vs O3)</h3>
+                <span className="pill pill-neutral">
+                  Drift: {result.drift.overall_status} (PSI {result.drift.max_psi})
+                </span>
+              </div>
+              <p style={{ marginTop: 0, fontSize: 13, color: "var(--muted)" }}>
+                Expected +6h burned area: <strong>{result.prediction.expected_burned_ha_6h} ha</strong>{" "}
+                (P10–P90: {result.prediction.p10_burned_ha_6h}–{result.prediction.p90_burned_ha_6h} ha)
+              </p>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Strategy</th>
+                      <th className="num">Burned (ha)</th>
+                      <th className="num">Contained</th>
+                      <th className="num">Drops</th>
+                      <th className="num">vs B0</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(result.strategy_kpis).map(([sid, k]) => (
+                      <tr key={sid}>
+                        <td><strong>{sid}</strong></td>
+                        <td className="num mono">{k.mean_burned_ha}</td>
+                        <td className="num">{Math.round(k.contained_rate * 100)}%</td>
+                        <td className="num mono">{k.mean_drops}</td>
+                        <td className="num">
+                          <span className="pill pill-ok">-{k.reduction_vs_B0_pct}%</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ marginTop: 14 }}>
+                <a
+                  className="link-btn"
+                  href={`/reports/${result.scenario_id}_report`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open Printable HTML Report →
+                </a>
+              </div>
             </div>
           </div>
         </section>
       )}
-    </div>
+    </>
   );
 }
