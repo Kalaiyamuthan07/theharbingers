@@ -1,0 +1,22 @@
+# Strategy & resource optimisation parameters
+replan_interval_steps: 2
+replan_on_wind_shift_deg: 25.0
+candidate_top_k: 16
+
+strategies:
+  B0:
+    name: "No Intervention"
+    description: "Reference control run with zero unit dispatch."
+  B2:
+    name: "Nearest Front Greedy"
+    description: "Dispatches each available unit to the nearest burning perimeter cell."
+  O1:
+    name: "Risk-Weighted Hungarian"
+    description: "Assigns available units via scipy linear_sum_assignment on threat x asset value minus travel cost."
+    travel_cost_weight: 0.25
+    value_weight: 0.60
+    spread_weight: 0.40
+  O2:
+    name: "Look-Ahead Hungarian"
+    description: "Reserved for post-slice rollout look-ahead."
+    horizon_steps: 6

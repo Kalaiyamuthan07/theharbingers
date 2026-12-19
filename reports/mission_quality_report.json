@@ -1,0 +1,207 @@
+{
+  "valid": true,
+  "before": {
+    "rows": 3,
+    "cols": 9,
+    "columns": [
+      "obs_time",
+      "iy",
+      "ix",
+      "ELEV_FT",
+      "WSPD_KMH",
+      "wind_towards",
+      "TEMP_F",
+      "RH_PCT",
+      "fuel_class"
+    ],
+    "dtypes": {
+      "obs_time": "str",
+      "iy": "int64",
+      "ix": "int64",
+      "ELEV_FT": "float64",
+      "WSPD_KMH": "float64",
+      "wind_towards": "float64",
+      "TEMP_F": "float64",
+      "RH_PCT": "float64",
+      "fuel_class": "int64"
+    },
+    "missing_pct": {
+      "obs_time": 0.0,
+      "iy": 0.0,
+      "ix": 0.0,
+      "ELEV_FT": 33.33,
+      "WSPD_KMH": 0.0,
+      "wind_towards": 0.0,
+      "TEMP_F": 0.0,
+      "RH_PCT": 0.0,
+      "fuel_class": 0.0
+    },
+    "ranges": {
+      "obs_time": {
+        "min": null,
+        "max": null,
+        "mean": null
+      },
+      "iy": {
+        "min": 10.0,
+        "max": 10.0,
+        "mean": 10.0
+      },
+      "ix": {
+        "min": 12.0,
+        "max": 13.0,
+        "mean": 12.666666666666666
+      },
+      "ELEV_FT": {
+        "min": 5249.34,
+        "max": 5300.0,
+        "mean": 5274.67
+      },
+      "WSPD_KMH": {
+        "min": 18.0,
+        "max": 21.6,
+        "mean": 20.400000000000002
+      },
+      "wind_towards": {
+        "min": 45.0,
+        "max": 50.0,
+        "mean": 48.333333333333336
+      },
+      "TEMP_F": {
+        "min": 86.0,
+        "max": 89.6,
+        "mean": 88.39999999999999
+      },
+      "RH_PCT": {
+        "min": 35.0,
+        "max": 150.0,
+        "mean": 75.0
+      },
+      "fuel_class": {
+        "min": 2.0,
+        "max": 2.0,
+        "mean": 2.0
+      }
+    },
+    "duplicate_rows": 0
+  },
+  "after": {
+    "rows": 2,
+    "cols": 10,
+    "columns": [
+      "timestamp",
+      "row",
+      "col",
+      "elevation",
+      "wind_speed",
+      "wind_dir",
+      "temperature",
+      "humidity",
+      "fuel_model",
+      "is_synthetic"
+    ],
+    "dtypes": {
+      "timestamp": "datetime64[us, UTC]",
+      "row": "int64",
+      "col": "int64",
+      "elevation": "float64",
+      "wind_speed": "float64",
+      "wind_dir": "float64",
+      "temperature": "float64",
+      "humidity": "float64",
+      "fuel_model": "float64",
+      "is_synthetic": "bool"
+    },
+    "missing_pct": {
+      "timestamp": 0.0,
+      "row": 0.0,
+      "col": 0.0,
+      "elevation": 0.0,
+      "wind_speed": 0.0,
+      "wind_dir": 0.0,
+      "temperature": 0.0,
+      "humidity": 0.0,
+      "fuel_model": 0.0,
+      "is_synthetic": 0.0
+    },
+    "ranges": {
+      "timestamp": {
+        "min": 1797667200000000.0,
+        "max": 1797667800000000.0,
+        "mean": 1797667500000000.0
+      },
+      "row": {
+        "min": 10.0,
+        "max": 10.0,
+        "mean": 10.0
+      },
+      "col": {
+        "min": 12.0,
+        "max": 13.0,
+        "mean": 12.5
+      },
+      "elevation": {
+        "min": 1599.9988320000002,
+        "max": 1615.44,
+        "mean": 1607.7194160000001
+      },
+      "wind_speed": {
+        "min": 5.0,
+        "max": 6.0,
+        "mean": 5.5
+      },
+      "wind_dir": {
+        "min": 225.0,
+        "max": 230.0,
+        "mean": 227.5
+      },
+      "temperature": {
+        "min": 30.0,
+        "max": 32.0,
+        "mean": 31.0
+      },
+      "humidity": {
+        "min": 0.35,
+        "max": 0.4,
+        "mean": 0.375
+      },
+      "fuel_model": {
+        "min": 2.0,
+        "max": 2.0,
+        "mean": 2.0
+      },
+      "is_synthetic": {
+        "min": 0.0,
+        "max": 0.0,
+        "mean": 0.0
+      }
+    },
+    "duplicate_rows": 0
+  },
+  "duplicates_removed": 1,
+  "outliers_flagged_and_nulled": {
+    "humidity": 1
+  },
+  "imputed_counts": {
+    "elevation": 1,
+    "humidity": 1
+  },
+  "low_confidence_columns": [],
+  "validation": {
+    "valid": true,
+    "rows_validated": 2,
+    "columns_validated": [
+      "timestamp",
+      "row",
+      "col",
+      "elevation",
+      "wind_speed",
+      "wind_dir",
+      "temperature",
+      "humidity",
+      "fuel_model",
+      "is_synthetic"
+    ],
+    "errors": []
+  }
+}

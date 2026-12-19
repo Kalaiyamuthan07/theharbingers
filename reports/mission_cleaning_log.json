@@ -1,0 +1,418 @@
+{
+  "before": {
+    "rows": 3,
+    "cols": 9,
+    "columns": [
+      "obs_time",
+      "iy",
+      "ix",
+      "ELEV_FT",
+      "WSPD_KMH",
+      "wind_towards",
+      "TEMP_F",
+      "RH_PCT",
+      "fuel_class"
+    ],
+    "dtypes": {
+      "obs_time": "str",
+      "iy": "int64",
+      "ix": "int64",
+      "ELEV_FT": "float64",
+      "WSPD_KMH": "float64",
+      "wind_towards": "float64",
+      "TEMP_F": "float64",
+      "RH_PCT": "float64",
+      "fuel_class": "int64"
+    },
+    "missing_pct": {
+      "obs_time": 0.0,
+      "iy": 0.0,
+      "ix": 0.0,
+      "ELEV_FT": 33.33,
+      "WSPD_KMH": 0.0,
+      "wind_towards": 0.0,
+      "TEMP_F": 0.0,
+      "RH_PCT": 0.0,
+      "fuel_class": 0.0
+    },
+    "ranges": {
+      "obs_time": {
+        "min": null,
+        "max": null,
+        "mean": null
+      },
+      "iy": {
+        "min": 10.0,
+        "max": 10.0,
+        "mean": 10.0
+      },
+      "ix": {
+        "min": 12.0,
+        "max": 13.0,
+        "mean": 12.666666666666666
+      },
+      "ELEV_FT": {
+        "min": 5249.34,
+        "max": 5300.0,
+        "mean": 5274.67
+      },
+      "WSPD_KMH": {
+        "min": 18.0,
+        "max": 21.6,
+        "mean": 20.400000000000002
+      },
+      "wind_towards": {
+        "min": 45.0,
+        "max": 50.0,
+        "mean": 48.333333333333336
+      },
+      "TEMP_F": {
+        "min": 86.0,
+        "max": 89.6,
+        "mean": 88.39999999999999
+      },
+      "RH_PCT": {
+        "min": 35.0,
+        "max": 150.0,
+        "mean": 75.0
+      },
+      "fuel_class": {
+        "min": 2.0,
+        "max": 2.0,
+        "mean": 2.0
+      }
+    },
+    "duplicate_rows": 0
+  },
+  "after": {
+    "rows": 2,
+    "cols": 10,
+    "columns": [
+      "timestamp",
+      "row",
+      "col",
+      "elevation",
+      "wind_speed",
+      "wind_dir",
+      "temperature",
+      "humidity",
+      "fuel_model",
+      "is_synthetic"
+    ],
+    "dtypes": {
+      "timestamp": "datetime64[us, UTC]",
+      "row": "int64",
+      "col": "int64",
+      "elevation": "float64",
+      "wind_speed": "float64",
+      "wind_dir": "float64",
+      "temperature": "float64",
+      "humidity": "float64",
+      "fuel_model": "float64",
+      "is_synthetic": "bool"
+    },
+    "missing_pct": {
+      "timestamp": 0.0,
+      "row": 0.0,
+      "col": 0.0,
+      "elevation": 0.0,
+      "wind_speed": 0.0,
+      "wind_dir": 0.0,
+      "temperature": 0.0,
+      "humidity": 0.0,
+      "fuel_model": 0.0,
+      "is_synthetic": 0.0
+    },
+    "ranges": {
+      "timestamp": {
+        "min": 1797667200000000.0,
+        "max": 1797667800000000.0,
+        "mean": 1797667500000000.0
+      },
+      "row": {
+        "min": 10.0,
+        "max": 10.0,
+        "mean": 10.0
+      },
+      "col": {
+        "min": 12.0,
+        "max": 13.0,
+        "mean": 12.5
+      },
+      "elevation": {
+        "min": 1599.9988320000002,
+        "max": 1615.44,
+        "mean": 1607.7194160000001
+      },
+      "wind_speed": {
+        "min": 5.0,
+        "max": 6.0,
+        "mean": 5.5
+      },
+      "wind_dir": {
+        "min": 225.0,
+        "max": 230.0,
+        "mean": 227.5
+      },
+      "temperature": {
+        "min": 30.0,
+        "max": 32.0,
+        "mean": 31.0
+      },
+      "humidity": {
+        "min": 0.35,
+        "max": 0.4,
+        "mean": 0.375
+      },
+      "fuel_model": {
+        "min": 2.0,
+        "max": 2.0,
+        "mean": 2.0
+      },
+      "is_synthetic": {
+        "min": 0.0,
+        "max": 0.0,
+        "mean": 0.0
+      }
+    },
+    "duplicate_rows": 0
+  },
+  "duplicates_removed": 1,
+  "outliers_flagged_and_nulled": {
+    "humidity": 1
+  },
+  "imputed_counts": {
+    "elevation": 1,
+    "humidity": 1
+  },
+  "low_confidence_columns": [],
+  "mappings": [
+    {
+      "raw_column": "obs_time",
+      "canonical_name": "timestamp",
+      "confidence": 1.0,
+      "detected_unit": "datetime",
+      "unit_confidence": 0.85,
+      "needs_confirmation": false,
+      "reason": "exact alias 'obs_time'; unit: canonical default"
+    },
+    {
+      "raw_column": "iy",
+      "canonical_name": "row",
+      "confidence": 1.0,
+      "detected_unit": "index",
+      "unit_confidence": 0.85,
+      "needs_confirmation": false,
+      "reason": "exact alias 'iy'; unit: canonical default"
+    },
+    {
+      "raw_column": "ix",
+      "canonical_name": "col",
+      "confidence": 1.0,
+      "detected_unit": "index",
+      "unit_confidence": 0.85,
+      "needs_confirmation": false,
+      "reason": "exact alias 'ix'; unit: canonical default"
+    },
+    {
+      "raw_column": "ELEV_FT",
+      "canonical_name": "elevation",
+      "confidence": 1.0,
+      "detected_unit": "ft",
+      "unit_confidence": 0.97,
+      "needs_confirmation": false,
+      "reason": "exact alias 'elev_ft'; unit: header hint"
+    },
+    {
+      "raw_column": "WSPD_KMH",
+      "canonical_name": "wind_speed",
+      "confidence": 0.94,
+      "detected_unit": "km/h",
+      "unit_confidence": 0.96,
+      "needs_confirmation": false,
+      "reason": "alias match after stripping unit ('wspd'); unit: header hint"
+    },
+    {
+      "raw_column": "wind_towards",
+      "canonical_name": "wind_dir",
+      "confidence": 1.0,
+      "detected_unit": "deg_towards",
+      "unit_confidence": 0.95,
+      "needs_confirmation": false,
+      "reason": "exact alias 'wind_towards'; unit: header hint (mathematical towards)"
+    },
+    {
+      "raw_column": "TEMP_F",
+      "canonical_name": "temperature",
+      "confidence": 1.0,
+      "detected_unit": "F",
+      "unit_confidence": 0.97,
+      "needs_confirmation": false,
+      "reason": "exact alias 'temp_f'; unit: header hint"
+    },
+    {
+      "raw_column": "RH_PCT",
+      "canonical_name": "humidity",
+      "confidence": 1.0,
+      "detected_unit": "percent",
+      "unit_confidence": 0.97,
+      "needs_confirmation": false,
+      "reason": "exact alias 'rh_pct'; unit: header hint"
+    },
+    {
+      "raw_column": "fuel_class",
+      "canonical_name": "fuel_model",
+      "confidence": 1.0,
+      "detected_unit": "int",
+      "unit_confidence": 0.85,
+      "needs_confirmation": false,
+      "reason": "exact alias 'fuel_class'; unit: canonical default"
+    }
+  ],
+  "actions": [
+    {
+      "step": "schema_map",
+      "from": "obs_time",
+      "to": "timestamp",
+      "confidence": 1.0,
+      "detected_unit": "datetime",
+      "needs_confirmation": false
+    },
+    {
+      "step": "schema_map",
+      "from": "iy",
+      "to": "row",
+      "confidence": 1.0,
+      "detected_unit": "index",
+      "needs_confirmation": false
+    },
+    {
+      "step": "schema_map",
+      "from": "ix",
+      "to": "col",
+      "confidence": 1.0,
+      "detected_unit": "index",
+      "needs_confirmation": false
+    },
+    {
+      "step": "schema_map",
+      "from": "ELEV_FT",
+      "to": "elevation",
+      "confidence": 1.0,
+      "detected_unit": "ft",
+      "needs_confirmation": false
+    },
+    {
+      "step": "schema_map",
+      "from": "WSPD_KMH",
+      "to": "wind_speed",
+      "confidence": 0.94,
+      "detected_unit": "km/h",
+      "needs_confirmation": false
+    },
+    {
+      "step": "schema_map",
+      "from": "wind_towards",
+      "to": "wind_dir",
+      "confidence": 1.0,
+      "detected_unit": "deg_towards",
+      "needs_confirmation": false
+    },
+    {
+      "step": "schema_map",
+      "from": "TEMP_F",
+      "to": "temperature",
+      "confidence": 1.0,
+      "detected_unit": "F",
+      "needs_confirmation": false
+    },
+    {
+      "step": "schema_map",
+      "from": "RH_PCT",
+      "to": "humidity",
+      "confidence": 1.0,
+      "detected_unit": "percent",
+      "needs_confirmation": false
+    },
+    {
+      "step": "schema_map",
+      "from": "fuel_class",
+      "to": "fuel_model",
+      "confidence": 1.0,
+      "detected_unit": "int",
+      "needs_confirmation": false
+    },
+    {
+      "step": "parse_timestamps",
+      "column": "timestamp",
+      "timezone": "UTC",
+      "unparseable_coerced_to_nat": 0
+    },
+    {
+      "step": "unit_convert",
+      "column": "elevation",
+      "from_unit": "ft",
+      "to_unit": "m",
+      "rows_converted": 2
+    },
+    {
+      "step": "unit_convert",
+      "column": "wind_speed",
+      "from_unit": "km/h",
+      "to_unit": "m/s",
+      "rows_converted": 3
+    },
+    {
+      "step": "unit_convert",
+      "column": "wind_dir",
+      "from_unit": "deg_towards",
+      "to_unit": "deg_from",
+      "rows_converted": 3
+    },
+    {
+      "step": "unit_convert",
+      "column": "temperature",
+      "from_unit": "F",
+      "to_unit": "C",
+      "rows_converted": 3
+    },
+    {
+      "step": "unit_convert",
+      "column": "humidity",
+      "from_unit": "percent",
+      "to_unit": "fraction",
+      "rows_converted": 3
+    },
+    {
+      "step": "impossible_to_nan",
+      "column": "humidity",
+      "bounds": [
+        0.0,
+        1.0
+      ],
+      "count": 1
+    },
+    {
+      "step": "impute",
+      "column": "elevation",
+      "method": "column_median",
+      "missing_filled": 1
+    },
+    {
+      "step": "impute",
+      "column": "humidity",
+      "method": "time_interpolate_then_ffill",
+      "missing_filled": 1
+    },
+    {
+      "step": "drop_duplicates",
+      "subset": [
+        "row",
+        "col",
+        "timestamp"
+      ],
+      "strategy": "keep_latest",
+      "duplicates_removed": 1
+    }
+  ]
+}

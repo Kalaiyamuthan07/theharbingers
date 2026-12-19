@@ -1,0 +1,50 @@
+# Fireline simulation configuration (single source of truth — no hardcoded constants)
+grid:
+  height: 64
+  width: 64
+  cell_size_m: 100.0
+  dt_minutes: 10.0
+
+simulation:
+  max_steps: 72              # 12 hours at 10-minute intervals
+  default_seed: 42
+  default_ensemble_size: 1
+
+cell_states:
+  UNBURNED: 0
+  BURNING: 1
+  BURNED: 2
+  SUPPRESSED: 3
+  FIREBREAK: 4
+  NONFUEL: 5
+
+physics:
+  base_r0_m_per_min: 3.2         # base spread rate at optimal fuel & dry moisture
+  wind_coeff: 0.18               # controls elliptical downwind elongation
+  wind_speed_exponent: 1.2
+  slope_coeff: 3.5               # controls uphill acceleration
+  slope_clamp_min: -0.5
+  slope_clamp_max: 0.8
+  moisture_extinction_default: 0.30
+  moisture_damping_power: 2.0
+  default_burn_duration_steps: 10
+  suppression_multiplier: 0.15   # multiplies p_ignite while suppressed
+  suppression_duration_steps: 6
+  spotting_enabled: false
+  spotting_prob_scale: 0.002
+  spotting_min_wind_mps: 8.0
+  spotting_max_dist_cells: 4
+
+terrain:
+  base_elevation_m: 1600.0
+  elevation_range_m: 700.0
+  fractal_octaves: 4
+  fractal_persistence: 0.5
+
+initial_conditions:
+  default_fuel_model: 2          # constant fuel model for Step 2 thin slice
+  default_fuel_moisture: 0.12
+  default_wind_speed_mps: 5.0
+  default_wind_dir_from_deg: 225.0   # meteorological: blowing FROM SW toward NE
+  default_ignition_row: 38
+  default_ignition_col: 24

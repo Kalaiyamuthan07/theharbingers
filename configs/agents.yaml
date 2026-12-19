@@ -1,0 +1,44 @@
+# Firefighting unit types & starter fleet (from project.md section 9.3)
+unit_types:
+  crew:
+    speed_road: 2.0
+    speed_offroad: 2.0
+    capacity: 3
+    action_radius: 1        # 3x3 footprint
+    suppress_duration_steps: 6
+    cooldown_steps: 2
+    refill_at_water: false
+    ignores_terrain: false
+  engine:
+    speed_road: 5.0
+    speed_offroad: 1.0
+    capacity: 4
+    action_radius: 1        # 3x3 footprint
+    suppress_duration_steps: 6
+    cooldown_steps: 3
+    refill_at_water: true
+    ignores_terrain: false
+  helicopter:
+    speed_road: 15.0
+    speed_offroad: 15.0
+    capacity: 2
+    action_radius: 2        # 5x5 footprint
+    suppress_duration_steps: 6
+    cooldown_steps: 6
+    refill_at_water: true
+    ignores_terrain: true
+  bulldozer:
+    speed_road: 1.0
+    speed_offroad: 1.0
+    capacity: -1            # unlimited
+    action_radius: 0
+    suppress_duration_steps: 0
+    cooldown_steps: 0
+    refill_at_water: false
+    ignores_terrain: false
+
+fleet:
+  - {id: "C1", type: "crew", start_row: 44, start_col: 18}
+  - {id: "E1", type: "engine", start_row: 48, start_col: 28}
+  - {id: "H1", type: "helicopter", start_row: 16, start_col: 48}
+  - {id: "D1", type: "bulldozer", start_row: 30, start_col: 40}

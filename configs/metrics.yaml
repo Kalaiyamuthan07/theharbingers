@@ -1,0 +1,16 @@
+# Evaluation metrics, directions, and weights (swap organizer_override when published)
+primary:
+  burned_area_ha:      {direction: min, weight: 0.35}
+  containment_steps:   {direction: min, weight: 0.25}
+  resource_units_used: {direction: min, weight: 0.15}
+  travel_distance_m:   {direction: min, weight: 0.10}
+  assets_lost:         {direction: min, weight: 0.15}
+
+benchmark:
+  n_seeds: 100
+  base_seed: 1000
+  bootstrap_samples: 1000
+  confidence_level: 0.95
+  max_steps: 60
+
+organizer_override: null   # fill when official metrics are published

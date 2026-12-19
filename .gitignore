@@ -22,6 +22,30 @@ data/04_predictions/*
 !data/04_predictions/.gitkeep
 data/05_hour12_dropzone/*
 !data/05_hour12_dropzone/.gitkeep
+data/raw/*
+!data/raw/.gitkeep
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/external/*
+!data/external/.gitkeep
+data/external/adaption/*
+!data/external/adaption/.gitkeep
+data/mission/*
+!data/mission/.gitkeep
+!data/mission/rehearsal_organizer_drop.csv
+
+# Local MLflow store & large binary artifacts
+mlruns/*
+!mlruns/.gitkeep
+*.db
+*.pt
+*.npy
+
+# Frontend build / deps
+web/node_modules/
+web/dist/
 
 # Notebooks
 .ipynb_checkpoints/

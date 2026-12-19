@@ -1,0 +1,24 @@
+# Data ingestion, canonical schema, and cleaning rules configuration
+paths:
+  raw_dir: "data/raw"
+  interim_dir: "data/interim"
+  processed_dir: "data/processed"
+  external_dir: "data/external"
+  mission_dir: "data/mission"
+
+grid:
+  height: 64
+  width: 64
+  cell_size_m: 100.0
+  dt_minutes: 10.0
+
+conventions:
+  wind_direction: "meteorological_from"   # degrees the wind blows FROM
+  timezone: "UTC"
+
+cleaning:
+  duplicate_strategy: "keep_latest"
+  raster_impute: "spatial_nearest"
+  weather_impute: "time_interpolate_then_ffill"
+  fuel_impute: "median_by_class"
+  low_confidence_threshold: 0.65

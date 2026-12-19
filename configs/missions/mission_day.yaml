@@ -1,0 +1,11 @@
+mission_id: smoke_test
+source_file: data\mission\smoke_organizer.csv
+generated_at_utc: '2026-12-19T17:38:39Z'
+max_steps: 12
+ignitions:
+- - 38
+  - 24
+wind:
+  speed_mps: 5.5
+  dir_from_deg: 227.5
+fuel_moisture: 0.144

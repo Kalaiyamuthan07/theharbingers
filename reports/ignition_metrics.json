@@ -1,0 +1,18 @@
+{
+  "task": "ignition",
+  "is_synthetic_holdout": true,
+  "mlflow_run_id": "29b52c5f14c24f7a96d706f7be3e0fcf",
+  "baseline_logreg": {
+    "auroc": 0.8027,
+    "pr_auc": 0.7603,
+    "brier": 0.18116,
+    "ece": 0.03116
+  },
+  "pytorch_mlp_calibrated": {
+    "auroc": 0.7957,
+    "pr_auc": 0.7572,
+    "brier": 0.18387,
+    "ece": 0.03833,
+    "temperature": 0.8973
+  }
+}
