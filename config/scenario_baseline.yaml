@@ -1,0 +1,78 @@
+# Canonical scenario used for ALL baseline-vs-optimised comparisons.
+scenario_name: "baseline_ooty_ridge_v1"
+description: >
+  Synthetic hilly ridge scenario (64x64, 100 m/cell, 10 min/step) with two
+  initial ignition points, south-westerly wind, and a scripted wind shift
+  at step 24 to test adaptability to changing environmental conditions.
+
+seed: 42
+steps: 60                 # 10 hours simulated time
+grid_config: "config/grid.yaml"
+fuel_config: "config/fuel_models.yaml"
+
+# Initial ignition points [row, col]
+ignitions:
+  - [40, 20]
+  - [36, 26]
+
+# Weather evolution (m/s; u = east-west, v = north-south where +v is north / up-row decrease)
+weather:
+  initial_wind_speed_mps: 6.5
+  initial_wind_dir_deg: 225.0     # meteorological: blowing FROM SW toward NE
+  gust_amplitude_mps: 1.5
+  ambient_temperature_c: 31.0
+  relative_humidity_pct: 28.0
+  events:
+    - step: 24
+      label: "Wind shift (SW -> NW) + gust front"
+      wind_speed_mps: 9.5
+      wind_dir_deg: 315.0
+      relative_humidity_pct: 22.0
+    - step: 42
+      label: "Evening calm"
+      wind_speed_mps: 4.5
+      wind_dir_deg: 290.0
+      relative_humidity_pct: 38.0
+
+# Firefighting fleet (same fleet for every strategy comparison)
+fleet:
+  - id: "U1"
+    name: "Engine-1 (Alpha)"
+    unit_type: "engine"
+    start_row: 48
+    start_col: 12
+    speed_cells_per_step: 2.0     # 200 m / 10 min -> 1.2 km/h off-road response proxy
+    capacity: 3                   # actions before cooldown
+    cooldown_steps: 3
+    suppression_strength: 0.72
+    water_per_action: 1.0
+  - id: "U2"
+    name: "Engine-2 (Bravo)"
+    unit_type: "engine"
+    start_row: 50
+    start_col: 32
+    speed_cells_per_step: 2.0
+    capacity: 3
+    cooldown_steps: 3
+    suppression_strength: 0.72
+    water_per_action: 1.0
+  - id: "U3"
+    name: "Hotshot-3 (Charlie)"
+    unit_type: "crew"
+    start_row: 22
+    start_col: 18
+    speed_cells_per_step: 1.5
+    capacity: 4
+    cooldown_steps: 2
+    suppression_strength: 0.65
+    water_per_action: 0.6
+  - id: "U4"
+    name: "Helitack-4 (Delta)"
+    unit_type: "air"
+    start_row: 14
+    start_col: 50
+    speed_cells_per_step: 4.5
+    capacity: 2
+    cooldown_steps: 4
+    suppression_strength: 0.92
+    water_per_action: 1.8

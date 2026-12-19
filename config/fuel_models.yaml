@@ -1,0 +1,56 @@
+# Simplified LANDFIRE-style fuel model table for Fireline.
+# Used by data/synthetic.py and simulation/physics.py.
+# fuel_density: [0.0, 1.0] dimensionless normalized load
+# base_spread_rate: [0.0, 1.0] relative ignition/spread multiplier
+# moisture_extinction: moisture fraction above which spread rapidly stalls
+# burn_duration_steps: how many 10-min steps a cell burns before exhausting fuel
+
+fuel_models:
+  0:
+    name: "non_burnable"
+    description: "Water, bare rock, paved road, or urban core"
+    fuel_density: 0.0
+    base_spread_rate: 0.0
+    moisture_extinction: 0.01
+    burn_duration_steps: 0
+    color: "#3b82f6"
+  1:
+    name: "short_grass"
+    description: "Dry savannah / short grassland (fast spread, short burn)"
+    fuel_density: 0.45
+    base_spread_rate: 0.85
+    moisture_extinction: 0.25
+    burn_duration_steps: 4
+    color: "#d9f99d"
+  2:
+    name: "shrubland"
+    description: "Chaparral / dense shrub (high intensity, moderate-fast spread)"
+    fuel_density: 0.78
+    base_spread_rate: 0.95
+    moisture_extinction: 0.30
+    burn_duration_steps: 8
+    color: "#a3e635"
+  3:
+    name: "timber_understory"
+    description: "Forest floor with litter & understory (sustained burn)"
+    fuel_density: 0.90
+    base_spread_rate: 0.65
+    moisture_extinction: 0.35
+    burn_duration_steps: 14
+    color: "#15803d"
+  4:
+    name: "dense_conifer"
+    description: "High-load conifer / shola canopy (severe energy release)"
+    fuel_density: 1.00
+    base_spread_rate: 0.75
+    moisture_extinction: 0.38
+    burn_duration_steps: 18
+    color: "#14532d"
+  5:
+    name: "agricultural_buffer"
+    description: "Moist terraced farmland / low-load buffer"
+    fuel_density: 0.30
+    base_spread_rate: 0.35
+    moisture_extinction: 0.28
+    burn_duration_steps: 5
+    color: "#fde68a"

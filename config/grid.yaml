@@ -1,0 +1,25 @@
+# Fixed operational contract — do NOT change in shared code without
+# explicitly flagging the change across simulation, model, and evaluation.
+grid:
+  height: 64
+  width: 64
+  cell_size_m: 100.0
+  step_minutes: 10.0
+
+simulation:
+  default_steps: 72          # 12 hours at 10-minute intervals
+  default_seed: 42
+  burn_duration_steps: 10    # active burning cells transition to burned out
+  suppression_radius_cells: 1.5
+  containment_patience_steps: 3
+
+# Internal tensor schema channel ordering (used by DatasetAdapter & predictive model)
+channels:
+  - elevation_m
+  - slope_deg
+  - fuel_density
+  - fuel_moisture
+  - wind_u_mps
+  - wind_v_mps
+  - prior_fire_mask
+  - ignition_risk
