@@ -1,6 +1,6 @@
 {
   "mission_id": "smoke_test",
-  "generated_at_utc": "2026-12-19T17:38:40Z",
+  "generated_at_utc": "2026-12-19T18:40:24Z",
   "source_file": "data\\mission\\smoke_organizer.csv",
   "data_quality": {
     "valid": true,
@@ -1222,11 +1222,11 @@
     ]
   ],
   "timestamped_log": [
-    "[2026-12-19T17:38:39Z] Step 1: Profiling data\\mission\\smoke_organizer.csv",
-    "[2026-12-19T17:38:39Z] Step 2: Cleaning & validating tabular data",
-    "[2026-12-19T17:38:39Z] Step 3: Writing configs/missions/mission_day.yaml",
-    "[2026-12-19T17:38:39Z] Step 4: Running 2-member ensemble prediction (+6h)",
-    "[2026-12-19T17:38:39Z] Step 5: Running paired response (B0, B2, O3 x 1 seeds)",
-    "[2026-12-19T17:38:40Z] Step 6: Exporting HTML report, CSV, JSON, .npy, assumptions"
+    "[2026-12-19T18:40:21Z] Step 1: Profiling data\\mission\\smoke_organizer.csv",
+    "[2026-12-19T18:40:21Z] Step 2: Cleaning & validating tabular data",
+    "[2026-12-19T18:40:21Z] Step 3: Writing configs/missions/mission_day.yaml",
+    "[2026-12-19T18:40:21Z] Step 4: Running 2-member ensemble prediction (+6h)",
+    "[2026-12-19T18:40:22Z] Step 5: Running paired response (B0, B2, O3 x 1 seeds)",
+    "[2026-12-19T18:40:24Z] Step 6: Exporting HTML report, CSV, JSON, .npy, assumptions"
   ]
 }

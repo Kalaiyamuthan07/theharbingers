@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fireline Scenario Report — foreign_api_demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; background:#0f172a; color:#e2e8f0; }
+  h1, h2 { color:#fb923c; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid #334155; padding: 0.5rem 0.7rem; text-align: left; }
+  th { background: #1e293b; }
+  .badge { display:inline-block; padding:0.2rem 0.6rem; border-radius:4px;
+            background:#065f46; color:#d1fae5; font-size:0.85rem; }
+  .card { background:#1e293b; padding:1rem; border-radius:8px; margin:1rem 0; }
+</style>
+</head>
+<body>
+  <h1>Fireline Scenario Report: foreign_api_demo</h1>
+  <p><span class="badge">OFFLINE OK</span> &nbsp; Generated: 2026-12-19T18:40:40Z</p>
+  <div class="card">
+    <h2>Prediction &amp; Drift Summary</h2>
+    <p>Expected +6h burned area: <b>1041.0 ha</b>
+       (P10–P90: 1018.6–1063.4 ha)
+       &nbsp;|&nbsp; Drift status: <b>high</b>
+       (max PSI=6.5822)</p>
+  </div>
+  <h2>Paired Strategy Comparison</h2>
+  <table>
+    <thead><tr><th>Strategy</th><th>Mean Burned (ha)</th><th>Contained</th>
+    <th>Mean Drops</th><th>Mean Travel (m)</th><th>vs B0</th></tr></thead>
+    <tbody><tr><td><b>B0</b></td><td>564.0</td><td>0.0</td><td>0.0</td><td>0.0</td><td>0.0%</td></tr>
+<tr><td><b>B2</b></td><td>6.0</td><td>1.0</td><td>1.0</td><td>2100.0</td><td>98.94%</td></tr>
+<tr><td><b>O3</b></td><td>13.0</td><td>1.0</td><td>2.0</td><td>4392.3</td><td>97.7%</td></tr></tbody>
+  </table>
+  <h2>Schema Mapping</h2>
+  <table>
+    <thead><tr><th>Raw Column</th><th>Canonical</th><th>Confidence</th>
+    <th>Unit</th><th>Needs Review</th></tr></thead>
+    <tbody><tr><td>obs_time</td><td>timestamp</td><td>1.0</td><td>datetime</td><td>ok</td></tr>
+<tr><td>iy</td><td>row</td><td>1.0</td><td>index</td><td>ok</td></tr>
+<tr><td>ix</td><td>col</td><td>1.0</td><td>index</td><td>ok</td></tr>
+<tr><td>ELEV_FT</td><td>elevation</td><td>1.0</td><td>ft</td><td>ok</td></tr>
+<tr><td>WSPD_KMH</td><td>wind_speed</td><td>0.94</td><td>km/h</td><td>ok</td></tr>
+<tr><td>wind_towards</td><td>wind_dir</td><td>1.0</td><td>deg_towards</td><td>ok</td></tr>
+<tr><td>TEMP_F</td><td>temperature</td><td>1.0</td><td>F</td><td>ok</td></tr>
+<tr><td>RH_PCT</td><td>humidity</td><td>1.0</td><td>percent</td><td>ok</td></tr>
+<tr><td>fuel_class</td><td>fuel_model</td><td>1.0</td><td>int</td><td>ok</td></tr>
+<tr><td>fuel_kg_m2</td><td>fuel_load</td><td>1.0</td><td>kg/m2</td><td>ok</td></tr>
+<tr><td>ndvi</td><td>veg_density</td><td>1.0</td><td>fraction</td><td>ok</td></tr></tbody>
+  </table>
+  <h2>Timestamped Log</h2>
+  <ul><li>[2026-12-19T18:40:35Z] Step 1: Profiled data\imports\foreign_api_demo.csv -&gt; scenario_id=&#x27;foreign_api_demo&#x27;</li>
+<li>[2026-12-19T18:40:35Z] Step 2: Cleaning &amp; validating tabular input</li>
+<li>[2026-12-19T18:40:35Z] Step 3: Drift check complete -&gt; status=high (max PSI=6.5822)</li>
+<li>[2026-12-19T18:40:35Z] Step 4: Wrote scenario config configs\scenarios\foreign_api_demo.yaml</li>
+<li>[2026-12-19T18:40:36Z] Step 5: Ensemble prediction (2 members) complete</li>
+<li>[2026-12-19T18:40:40Z] Step 6: Paired response (B0, B2, O3) complete</li></ul>
+</body>
+</html>

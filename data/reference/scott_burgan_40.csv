@@ -1,0 +1,15 @@
+code,name,category,fuel_load_kg_m2,moisture_extinction,base_spread_m_min,notes
+NB1,Urban_Developed,non_burnable,0.0,0.01,0.0,public table approximate
+NB8,Open_Water,non_burnable,0.0,0.01,0.0,public table approximate
+NB9,Bare_Ground,non_burnable,0.0,0.01,0.0,public table approximate
+GR1,Short_Sparse_Grass,grass,0.10,0.15,2.4,shola grass proxy (uncertain exact local match)
+GR2,Low_Load_Dry_Grass,grass,0.22,0.15,4.2,dry grassland
+GR4,Moderate_Load_Dry_Grass,grass,0.45,0.15,7.0,tall grass
+GS1,Low_Load_Dry_Grass_Shrub,grass_shrub,0.30,0.15,3.5,mixed scrub
+GS2,Moderate_Load_Dry_Grass_Shrub,grass_shrub,0.55,0.15,5.2,scrub savanna
+SH2,Moderate_Load_Dry_Shrub,shrub,0.95,0.15,4.8,chaparral / lantana proxy
+SH5,High_Load_Dry_Shrub,shrub,1.60,0.15,8.5,dense shrub
+TU1,Low_Load_Timber_Understory,timber_understory,0.60,0.20,1.8,open forest litter
+TU5,Very_High_Load_Timber_Shrub,timber_understory,1.85,0.25,3.8,eucalyptus/wattle plantation proxy
+TL3,Moderate_Load_Conifer_Litter,timber_litter,0.50,0.20,1.1,shola forest floor proxy
+TL5,High_Load_Conifer_Litter,timber_litter,0.95,0.25,1.6,dense forest floor

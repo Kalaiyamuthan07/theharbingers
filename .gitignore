@@ -35,6 +35,8 @@ data/external/adaption/*
 data/mission/*
 !data/mission/.gitkeep
 !data/mission/rehearsal_organizer_drop.csv
+data/imports/*
+!data/imports/.gitkeep
 
 # Local MLflow store & large binary artifacts
 mlruns/*

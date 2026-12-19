@@ -1,0 +1,242 @@
+{
+  "valid": true,
+  "before": {
+    "rows": 4,
+    "cols": 11,
+    "columns": [
+      "obs_time",
+      "iy",
+      "ix",
+      "ELEV_FT",
+      "WSPD_KMH",
+      "wind_towards",
+      "TEMP_F",
+      "RH_PCT",
+      "fuel_class",
+      "fuel_kg_m2",
+      "ndvi"
+    ],
+    "dtypes": {
+      "obs_time": "str",
+      "iy": "int64",
+      "ix": "int64",
+      "ELEV_FT": "float64",
+      "WSPD_KMH": "float64",
+      "wind_towards": "float64",
+      "TEMP_F": "float64",
+      "RH_PCT": "float64",
+      "fuel_class": "int64",
+      "fuel_kg_m2": "float64",
+      "ndvi": "float64"
+    },
+    "missing_pct": {
+      "obs_time": 0.0,
+      "iy": 0.0,
+      "ix": 0.0,
+      "ELEV_FT": 25.0,
+      "WSPD_KMH": 0.0,
+      "wind_towards": 0.0,
+      "TEMP_F": 0.0,
+      "RH_PCT": 0.0,
+      "fuel_class": 0.0,
+      "fuel_kg_m2": 25.0,
+      "ndvi": 0.0
+    },
+    "ranges": {
+      "obs_time": {
+        "min": null,
+        "max": null,
+        "mean": null
+      },
+      "iy": {
+        "min": 10.0,
+        "max": 11.0,
+        "mean": 10.25
+      },
+      "ix": {
+        "min": 12.0,
+        "max": 14.0,
+        "mean": 13.0
+      },
+      "ELEV_FT": {
+        "min": 5249.34,
+        "max": 5400.0,
+        "mean": 5316.446666666667
+      },
+      "WSPD_KMH": {
+        "min": 21.6,
+        "max": 28.8,
+        "mean": 25.2
+      },
+      "wind_towards": {
+        "min": 45.0,
+        "max": 55.0,
+        "mean": 50.0
+      },
+      "TEMP_F": {
+        "min": 86.0,
+        "max": 91.4,
+        "mean": 89.15
+      },
+      "RH_PCT": {
+        "min": 24.0,
+        "max": 150.0,
+        "mean": 58.5
+      },
+      "fuel_class": {
+        "min": 2.0,
+        "max": 3.0,
+        "mean": 2.25
+      },
+      "fuel_kg_m2": {
+        "min": 1.4,
+        "max": 2.5,
+        "mean": 1.8333333333333333
+      },
+      "ndvi": {
+        "min": 0.65,
+        "max": 0.82,
+        "mean": 0.7225
+      }
+    },
+    "duplicate_rows": 0
+  },
+  "after": {
+    "rows": 3,
+    "cols": 12,
+    "columns": [
+      "timestamp",
+      "row",
+      "col",
+      "elevation",
+      "wind_speed",
+      "wind_dir",
+      "temperature",
+      "humidity",
+      "fuel_model",
+      "fuel_load",
+      "veg_density",
+      "is_synthetic"
+    ],
+    "dtypes": {
+      "timestamp": "datetime64[us, UTC]",
+      "row": "int64",
+      "col": "int64",
+      "elevation": "float64",
+      "wind_speed": "float64",
+      "wind_dir": "float64",
+      "temperature": "float64",
+      "humidity": "float64",
+      "fuel_model": "float64",
+      "fuel_load": "float64",
+      "veg_density": "float64",
+      "is_synthetic": "bool"
+    },
+    "missing_pct": {
+      "timestamp": 0.0,
+      "row": 0.0,
+      "col": 0.0,
+      "elevation": 0.0,
+      "wind_speed": 0.0,
+      "wind_dir": 0.0,
+      "temperature": 0.0,
+      "humidity": 0.0,
+      "fuel_model": 0.0,
+      "fuel_load": 0.0,
+      "veg_density": 0.0,
+      "is_synthetic": 0.0
+    },
+    "ranges": {
+      "timestamp": {
+        "min": 1797667200000000.0,
+        "max": 1797668400000000.0,
+        "mean": 1797667800000000.0
+      },
+      "row": {
+        "min": 10.0,
+        "max": 11.0,
+        "mean": 10.333333333333334
+      },
+      "col": {
+        "min": 12.0,
+        "max": 14.0,
+        "mean": 13.0
+      },
+      "elevation": {
+        "min": 1599.9988320000002,
+        "max": 1645.92,
+        "mean": 1620.452944
+      },
+      "wind_speed": {
+        "min": 6.0,
+        "max": 8.0,
+        "mean": 7.0
+      },
+      "wind_dir": {
+        "min": 225.0,
+        "max": 235.0,
+        "mean": 230.0
+      },
+      "temperature": {
+        "min": 30.0,
+        "max": 33.00000000000001,
+        "mean": 31.666666666666668
+      },
+      "humidity": {
+        "min": 0.24,
+        "max": 0.32,
+        "mean": 0.2733333333333334
+      },
+      "fuel_model": {
+        "min": 2.0,
+        "max": 3.0,
+        "mean": 2.3333333333333335
+      },
+      "fuel_load": {
+        "min": 1.4,
+        "max": 2.5,
+        "mean": 1.8333333333333333
+      },
+      "veg_density": {
+        "min": 0.65,
+        "max": 0.82,
+        "mean": 0.73
+      },
+      "is_synthetic": {
+        "min": 0.0,
+        "max": 0.0,
+        "mean": 0.0
+      }
+    },
+    "duplicate_rows": 0
+  },
+  "duplicates_removed": 1,
+  "outliers_flagged_and_nulled": {
+    "humidity": 1
+  },
+  "imputed_counts": {
+    "elevation": 1,
+    "humidity": 1,
+    "fuel_load": 1
+  },
+  "low_confidence_columns": [],
+  "validation": {
+    "valid": true,
+    "rows_validated": 3,
+    "columns_validated": [
+      "timestamp",
+      "row",
+      "col",
+      "elevation",
+      "wind_speed",
+      "wind_dir",
+      "temperature",
+      "humidity",
+      "fuel_model",
+      "fuel_load",
+      "veg_density",
+      "is_synthetic"
+    ],
+    "errors": []
+  }
+}

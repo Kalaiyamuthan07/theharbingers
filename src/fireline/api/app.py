@@ -24,11 +24,21 @@ from fireline.mission.runner import run_mission_pipeline
 from fireline.monitoring.drift import compute_drift_report
 from fireline.optimisation.firebreak import plan_dozer_firebreaks
 from fireline.optimisation.strategies import StrategyContext, make_strategy
+from fireline.scenarios.adapter import (
+    UnsafeUploadError,
+    profile_scenario_file,
+    sanitize_scenario_id,
+    validate_upload_safety,
+)
+from fireline.scenarios.importer import import_scenario_pipeline
+from fireline.scenarios.library import list_scenarios
 from fireline.simulation.engine import BURNED, BURNING, FireSim, load_sim_config
 
+IMPORTS_DIR = Path("data/imports")
 MISSION_DIR = Path("data/mission")
 REPORTS_DIR = Path("reports")
 WEB_DIST_DIR = Path("web/dist")
+_DRAFT_SCENARIOS: dict[str, str] = {}
 
 app = FastAPI(title="Fireline API", version="0.2.0")
 app.add_middleware(
@@ -54,6 +64,62 @@ class WhatIfRequest(BaseModel):
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse()
+
+
+@app.get("/scenarios")
+def get_scenarios() -> dict[str, Any]:
+    """List built-in demo scenarios and imported scenarios."""
+    return {"scenarios": list_scenarios("configs/scenarios")}
+
+
+@app.post("/scenarios/import")
+async def scenario_import(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Safely save an uploaded scenario file into sandboxed `data/imports/` and profile it."""
+    IMPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    safe_name = Path(file.filename or "upload.csv").name
+    contents = await file.read()
+    try:
+        validate_upload_safety(safe_name, len(contents))
+    except UnsafeUploadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    sid = sanitize_scenario_id(safe_name)
+    dest = IMPORTS_DIR / safe_name
+    dest.write_bytes(contents)
+    try:
+        prof = profile_scenario_file(dest, scenario_id=sid)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    _DRAFT_SCENARIOS[sid] = str(dest)
+    return prof.to_dict()
+
+
+@app.post("/scenarios/{scenario_id}/confirm")
+def scenario_confirm(scenario_id: str) -> dict[str, Any]:
+    """Confirm mapping for a draft scenario before full analysis."""
+    sid = sanitize_scenario_id(scenario_id)
+    src = _DRAFT_SCENARIOS.get(sid)
+    if not src or not Path(src).exists():
+        raise HTTPException(status_code=404, detail=f"Draft scenario '{sid}' not found.")
+    return {"scenario_id": sid, "status": "confirmed", "source_file": src}
+
+
+@app.post("/scenarios/{scenario_id}/analyse")
+def scenario_analyse(scenario_id: str, n_ensemble: int = 6, n_seeds: int = 4) -> dict[str, Any]:
+    """Run cleaning, drift check, ensemble prediction, B0/B2/O3 comparison, and export report."""
+    sid = sanitize_scenario_id(scenario_id)
+    src = _DRAFT_SCENARIOS.get(sid)
+    if not src or not Path(src).exists():
+        raise HTTPException(status_code=404, detail=f"Draft scenario '{sid}' not found.")
+    return import_scenario_pipeline(
+        source_file=src,
+        scenario_id=sid,
+        n_ensemble=n_ensemble,
+        n_seeds=n_seeds,
+        max_steps=36,
+        out_dir=REPORTS_DIR,
+    )
 
 
 @app.post("/mission/upload")
@@ -226,6 +292,83 @@ def data_drift() -> dict[str, Any]:
         "available": True,
         "drift": compute_drift_report(ref, cur),
         "data_quality": dq,
+    }
+
+
+@app.get("/models")
+def get_models() -> dict[str, Any]:
+    """Return full model evaluation metrics (ignition & spread vs. baselines)."""
+    full_p = REPORTS_DIR / "model_evaluation_full.json"
+    if full_p.exists():
+        return json.loads(full_p.read_text(encoding="utf-8"))
+    return {"is_synthetic_holdout": True, "ignition": {}, "spread": {}}
+
+
+@app.get("/compare")
+def get_compare() -> dict[str, Any]:
+    """Return paired benchmark summary with 95% bootstrap CIs and Wilcoxon p-values."""
+    bench_p = REPORTS_DIR / "benchmark_100seeds.json"
+    if bench_p.exists():
+        return json.loads(bench_p.read_text(encoding="utf-8"))
+    rob_p = REPORTS_DIR / "robustness_results.json"
+    if rob_p.exists():
+        return json.loads(rob_p.read_text(encoding="utf-8"))
+    return {"summary": {}, "note": "Run scripts/run_benchmark.py to populate."}
+
+
+@app.post("/simulate")
+def simulate_frames(
+    strategy: str = "O1",
+    seed: int = 42,
+    max_steps: int = 24,
+) -> dict[str, Any]:
+    """Return downsampled elevation hillshade and step-by-step fire state frames."""
+    sim_cfg = load_sim_config("configs/sim.yaml")
+    sim = FireSim(sim_cfg, device="cpu")
+    gen = torch.Generator(device=sim.device).manual_seed(seed)
+    batch = sim.random_batch(1, seed=seed)
+    elev = batch.elevation[0].cpu().numpy()
+    frames = [batch.state[0].cpu().numpy()[::2, ::2].astype(int).tolist()]
+    fleet = load_fleet("configs/agents.yaml")
+    asset_val = np.full((sim.h, sim.w), 0.5, dtype=np.float32)
+    asset_val[24:40, 24:40] = 1.0
+    strat = make_strategy(strategy)
+    last_wdir = float(batch.wind_dir_from[0, 0, 0].item())
+    supp_dur = int(sim_cfg["physics"]["suppression_duration_steps"])
+
+    from fireline.evaluation.robustness import _move_and_apply
+
+    for step in range(max_steps):
+        for u in fleet:
+            u.tick()
+        ctx = StrategyContext(
+            step=step,
+            sim=sim,
+            batch=batch,
+            units=fleet,
+            asset_value=asset_val,
+            last_wind_dir_deg=last_wdir,
+            seed=seed,
+        )
+        actions = strat.act(ctx)
+        by_id = {u.unit_id: u for u in fleet}
+        for act in actions:
+            u = by_id.get(act.unit_id)
+            if u and u.is_available:
+                _move_and_apply(u, act.target_row, act.target_col, act.action_type, batch, supp_dur)
+        batch, _ = sim.step(batch, gen)
+        frames.append(batch.state[0].cpu().numpy()[::2, ::2].astype(int).tolist())
+
+    final_s = batch.state[0].cpu().numpy()
+    return {
+        "strategy": strategy,
+        "seed": seed,
+        "config_hash": config_hash({"strategy": strategy, "seed": seed, "max_steps": max_steps}),
+        "elevation": elev[::2, ::2].round(1).tolist(),
+        "frames": frames,
+        "burned_area_ha": float(((final_s == BURNING) | (final_s == BURNED)).sum()),
+        "drops_used": sum(u.drops_used for u in fleet),
+        "travel_distance_m": round(sum(u.travel_cells for u in fleet) * sim.cell_size_m, 1),
     }
 
 
