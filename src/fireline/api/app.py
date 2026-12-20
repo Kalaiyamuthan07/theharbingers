@@ -21,6 +21,7 @@ from fireline.evaluation.robustness import run_episode
 from fireline.evaluation.stats import bootstrap_ci, config_hash
 from fireline.mission.adapter import profile_mission_file
 from fireline.mission.runner import run_mission_pipeline
+from fireline.models.predict import predict_ignition, predict_spread
 from fireline.monitoring.drift import compute_drift_report
 from fireline.optimisation.firebreak import plan_dozer_firebreaks
 from fireline.optimisation.strategies import StrategyContext, make_strategy
@@ -58,6 +59,27 @@ class WhatIfRequest(BaseModel):
     wind_shift_step: int = 12
     n_ensemble: int = 6
     max_steps: int = 24
+    seed: int = 42
+
+
+class IgnitionPredictRequest(BaseModel):
+    temp_c: float = 34.0
+    humidity: float = 0.28
+    wind_speed: float = 8.5
+    fuel_moisture: float = 0.11
+    ndvi: float = 0.68
+    slope: float = 18.0
+    dist_road: float = 0.8
+    pop: float = 0.45
+
+
+class SpreadPredictRequest(BaseModel):
+    wind_speed_mps: float = 7.0
+    wind_dir_from_deg: float = 225.0
+    fuel_moisture: float = 0.11
+    ignition_row: int = 38
+    ignition_col: int = 24
+    mc_samples: int = 6
     seed: int = 42
 
 
@@ -258,7 +280,8 @@ def explain_ignition() -> dict[str, Any]:
     ]
     if not ckpt.exists():
         return {"available": False, "importances": []}
-    payload = torch.load(ckpt, map_location="cpu", weights_only=True)
+    payload = torch.load(ckpt, map_location="cpu", weights_only=False)
+    names = list(payload.get("feature_names", names))
     w = payload["state_dict"]["net.0.weight"].abs().mean(dim=0).numpy()
     w = w / max(float(w.sum()), 1e-8)
     ranked = sorted(
@@ -316,20 +339,92 @@ def get_compare() -> dict[str, Any]:
     return {"summary": {}, "note": "Run scripts/run_benchmark.py to populate."}
 
 
+@app.post("/predict/ignition")
+def api_predict_ignition(req: IgnitionPredictRequest) -> dict[str, Any]:
+    """Run live calibrated PyTorch IgnitionMLP inference."""
+    try:
+        return predict_ignition(
+            temp_c=req.temp_c,
+            humidity=req.humidity,
+            wind_speed=req.wind_speed,
+            fuel_moisture=req.fuel_moisture,
+            ndvi=req.ndvi,
+            slope=req.slope,
+            dist_road=req.dist_road,
+            pop=req.pop,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/predict/spread")
+def api_predict_spread(req: SpreadPredictRequest) -> dict[str, Any]:
+    """Run live PyTorch ResidualSpreadUNet inference (+1h/+3h/+6h) with MC-dropout."""
+    try:
+        return predict_spread(
+            wind_speed_mps=req.wind_speed_mps,
+            wind_dir_from_deg=req.wind_dir_from_deg,
+            fuel_moisture=req.fuel_moisture,
+            ignition_row=req.ignition_row,
+            ignition_col=req.ignition_col,
+            mc_samples=req.mc_samples,
+            seed=req.seed,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/robustness")
+def get_robustness() -> dict[str, Any]:
+    """Return multi-perturbation robustness results across 6 disturbance scenarios."""
+    rob_p = REPORTS_DIR / "robustness_results.json"
+    if rob_p.exists():
+        return json.loads(rob_p.read_text(encoding="utf-8"))
+    return {"summary": {}, "note": "Robustness report not generated yet."}
+
+
+@app.get("/evaluate/suite")
+def get_evaluation_suite() -> dict[str, Any]:
+    """Return unified dual-evaluation scorecard (Accuracy + Scenario Benchmarks)."""
+    models_p = REPORTS_DIR / "model_evaluation_full.json"
+    bench_p = REPORTS_DIR / "benchmark_100seeds.json"
+    rob_p = REPORTS_DIR / "robustness_results.json"
+    return {
+        "accuracy_eval": (
+            json.loads(models_p.read_text(encoding="utf-8")) if models_p.exists() else {}
+        ),
+        "scenario_benchmark": (
+            json.loads(bench_p.read_text(encoding="utf-8")) if bench_p.exists() else {}
+        ),
+        "robustness": (
+            json.loads(rob_p.read_text(encoding="utf-8")) if rob_p.exists() else {}
+        ),
+    }
+
+
 @app.post("/simulate")
 def simulate_frames(
     strategy: str = "O1",
     seed: int = 42,
     max_steps: int = 24,
 ) -> dict[str, Any]:
-    """Return downsampled elevation hillshade and step-by-step fire state frames."""
+    """Return downsampled elevation hillshade, step frames, unit tracks, and time series."""
     sim_cfg = load_sim_config("configs/sim.yaml")
     sim = FireSim(sim_cfg, device="cpu")
     gen = torch.Generator(device=sim.device).manual_seed(seed)
     batch = sim.random_batch(1, seed=seed)
     elev = batch.elevation[0].cpu().numpy()
-    frames = [batch.state[0].cpu().numpy()[::2, ::2].astype(int).tolist()]
+    init_state = batch.state[0].cpu().numpy()
+    frames = [init_state[::2, ::2].astype(int).tolist()]
+    burning_series = [int((init_state == BURNING).sum())]
+    burned_series = [int(((init_state == BURNING) | (init_state == BURNED)).sum())]
     fleet = load_fleet("configs/agents.yaml")
+    unit_frames = [
+        [
+            {"id": u.unit_id, "type": u.unit_type, "r": round(u.row / 2.0, 2), "c": round(u.col / 2.0, 2)}
+            for u in fleet
+        ]
+    ]
     asset_val = np.full((sim.h, sim.w), 0.5, dtype=np.float32)
     asset_val[24:40, 24:40] = 1.0
     strat = make_strategy(strategy)
@@ -357,7 +452,16 @@ def simulate_frames(
             if u and u.is_available:
                 _move_and_apply(u, act.target_row, act.target_col, act.action_type, batch, supp_dur)
         batch, _ = sim.step(batch, gen)
-        frames.append(batch.state[0].cpu().numpy()[::2, ::2].astype(int).tolist())
+        cur_s = batch.state[0].cpu().numpy()
+        frames.append(cur_s[::2, ::2].astype(int).tolist())
+        burning_series.append(int((cur_s == BURNING).sum()))
+        burned_series.append(int(((cur_s == BURNING) | (cur_s == BURNED)).sum()))
+        unit_frames.append(
+            [
+                {"id": u.unit_id, "type": u.unit_type, "r": round(u.row / 2.0, 2), "c": round(u.col / 2.0, 2)}
+                for u in fleet
+            ]
+        )
 
     final_s = batch.state[0].cpu().numpy()
     return {
@@ -366,6 +470,9 @@ def simulate_frames(
         "config_hash": config_hash({"strategy": strategy, "seed": seed, "max_steps": max_steps}),
         "elevation": elev[::2, ::2].round(1).tolist(),
         "frames": frames,
+        "unit_frames": unit_frames,
+        "burning_series": burning_series,
+        "burned_series": burned_series,
         "burned_area_ha": float(((final_s == BURNING) | (final_s == BURNED)).sum()),
         "drops_used": sum(u.drops_used for u in fleet),
         "travel_distance_m": round(sum(u.travel_cells for u in fleet) * sim.cell_size_m, 1),

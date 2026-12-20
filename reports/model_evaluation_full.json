@@ -1,114 +1,135 @@
 {
   "is_synthetic_holdout": true,
   "ignition": {
-    "n_test_samples": 1541,
+    "n_test_samples": 3750,
     "logistic_regression": {
-      "auroc": 0.814,
-      "pr_auc": 0.6693,
-      "brier": 0.15922,
-      "ece": 0.02826,
-      "accuracy": 0.7716,
-      "precision": 0.6967,
-      "recall": 0.5141
+      "auroc": 0.9466,
+      "pr_auc": 0.9045,
+      "brier": 0.08507,
+      "ece": 0.00775,
+      "accuracy": 0.8813,
+      "precision": 0.8318,
+      "recall": 0.7971,
+      "f1": 0.814
+    },
+    "hist_gradient_boosting": {
+      "auroc": 0.9486,
+      "pr_auc": 0.9112,
+      "brier": 0.08225,
+      "ece": 0.01133,
+      "accuracy": 0.8888,
+      "precision": 0.8431,
+      "recall": 0.8093,
+      "f1": 0.8259
     },
     "pytorch_ignition_mlp": {
-      "auroc": 0.8114,
-      "pr_auc": 0.6703,
-      "brier": 0.16019,
-      "ece": 0.03349,
-      "accuracy": 0.7716,
-      "precision": 0.7011,
-      "recall": 0.506
+      "auroc": 0.9499,
+      "pr_auc": 0.9109,
+      "brier": 0.08283,
+      "ece": 0.01978,
+      "accuracy": 0.8851,
+      "precision": 0.8442,
+      "recall": 0.7938,
+      "f1": 0.8182
     }
   },
   "spread": {
-    "n_test_episodes": 40,
+    "n_test_episodes": 72,
     "horizons": {
       "1h": {
         "persistence": {
-          "iou": 0.1042,
-          "dice_f1": 0.1887,
-          "brier": 0.0084,
-          "ece": 0.0084,
-          "accuracy": 0.9916,
+          "iou": 0.1005,
+          "dice_f1": 0.1827,
+          "brier": 0.00874,
+          "ece": 0.00874,
+          "accuracy": 0.9913,
           "precision": 1.0,
-          "recall": 0.1042
+          "recall": 0.1005,
+          "f1": 0.1827
         },
         "physics_only_mc": {
-          "iou": 0.6582,
-          "dice_f1": 0.7939,
-          "brier": 0.00279,
-          "ece": 0.0011,
-          "accuracy": 0.996,
-          "precision": 0.7651,
-          "recall": 0.8249
+          "iou": 0.6505,
+          "dice_f1": 0.7883,
+          "brier": 0.00298,
+          "ece": 0.00115,
+          "accuracy": 0.9958,
+          "precision": 0.7657,
+          "recall": 0.8122,
+          "f1": 0.7883
         },
         "residual_unet": {
-          "iou": 0.6493,
-          "dice_f1": 0.7874,
-          "brier": 0.00325,
-          "ece": 0.00263,
+          "iou": 0.6486,
+          "dice_f1": 0.7868,
+          "brier": 0.00321,
+          "ece": 0.00212,
           "accuracy": 0.9956,
-          "precision": 0.7188,
-          "recall": 0.8704
+          "precision": 0.7375,
+          "recall": 0.8433,
+          "f1": 0.7868
         }
       },
       "3h": {
         "persistence": {
-          "iou": 0.0154,
-          "dice_f1": 0.0303,
-          "brier": 0.06243,
-          "ece": 0.06243,
-          "accuracy": 0.9376,
+          "iou": 0.0145,
+          "dice_f1": 0.0286,
+          "brier": 0.06633,
+          "ece": 0.06633,
+          "accuracy": 0.9337,
           "precision": 1.0,
-          "recall": 0.0154
+          "recall": 0.0145,
+          "f1": 0.0286
         },
         "physics_only_mc": {
-          "iou": 0.7823,
-          "dice_f1": 0.8779,
-          "brier": 0.01119,
-          "ece": 0.00431,
-          "accuracy": 0.984,
-          "precision": 0.8529,
-          "recall": 0.9044
+          "iou": 0.7791,
+          "dice_f1": 0.8758,
+          "brier": 0.01224,
+          "ece": 0.00409,
+          "accuracy": 0.9829,
+          "precision": 0.8587,
+          "recall": 0.8936,
+          "f1": 0.8758
         },
         "residual_unet": {
-          "iou": 0.7814,
-          "dice_f1": 0.8773,
-          "brier": 0.0114,
-          "ece": 0.00572,
-          "accuracy": 0.9839,
-          "precision": 0.8498,
-          "recall": 0.9066
+          "iou": 0.7782,
+          "dice_f1": 0.8753,
+          "brier": 0.01239,
+          "ece": 0.00518,
+          "accuracy": 0.9828,
+          "precision": 0.8567,
+          "recall": 0.8947,
+          "f1": 0.8753
         }
       },
       "6h": {
         "persistence": {
-          "iou": 0.0045,
-          "dice_f1": 0.0089,
-          "brier": 0.21736,
-          "ece": 0.21736,
-          "accuracy": 0.7826,
+          "iou": 0.004,
+          "dice_f1": 0.008,
+          "brier": 0.24081,
+          "ece": 0.24081,
+          "accuracy": 0.7592,
           "precision": 1.0,
-          "recall": 0.0045
+          "recall": 0.004,
+          "f1": 0.008
         },
         "physics_only_mc": {
-          "iou": 0.86,
-          "dice_f1": 0.9247,
-          "brier": 0.02372,
-          "ece": 0.00895,
-          "accuracy": 0.9664,
-          "precision": 0.9039,
-          "recall": 0.9466
+          "iou": 0.862,
+          "dice_f1": 0.9259,
+          "brier": 0.02619,
+          "ece": 0.00744,
+          "accuracy": 0.9639,
+          "precision": 0.9199,
+          "recall": 0.932,
+          "f1": 0.9259
         },
         "residual_unet": {
-          "iou": 0.8598,
-          "dice_f1": 0.9246,
-          "brier": 0.02375,
-          "ece": 0.00974,
-          "accuracy": 0.9666,
-          "precision": 0.9102,
-          "recall": 0.9396
+          "iou": 0.862,
+          "dice_f1": 0.9259,
+          "brier": 0.0262,
+          "ece": 0.00763,
+          "accuracy": 0.9639,
+          "precision": 0.9198,
+          "recall": 0.932,
+          "f1": 0.9259
         }
       }
     }

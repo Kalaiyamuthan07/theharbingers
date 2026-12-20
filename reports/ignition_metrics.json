@@ -1,18 +1,31 @@
 {
   "task": "ignition",
   "is_synthetic_holdout": true,
-  "mlflow_run_id": "82a3fafd7512475793e15269727d62ba",
+  "n_train": 17500,
+  "n_val": 3750,
+  "n_test": 3750,
+  "mlflow_run_id": "a5e6f7ca63a54e14832e7d56a6a5866e",
   "baseline_logreg": {
-    "auroc": 0.814,
-    "pr_auc": 0.6693,
-    "brier": 0.15922,
-    "ece": 0.02826
+    "auroc": 0.9466,
+    "pr_auc": 0.9045,
+    "brier": 0.08507,
+    "ece": 0.00775,
+    "accuracy": 0.8813
+  },
+  "baseline_hgb": {
+    "auroc": 0.9486,
+    "pr_auc": 0.9112,
+    "brier": 0.08225,
+    "ece": 0.01133,
+    "accuracy": 0.8888
   },
   "pytorch_mlp_calibrated": {
-    "auroc": 0.8114,
-    "pr_auc": 0.6703,
-    "brier": 0.16019,
-    "ece": 0.03349,
-    "temperature": 1.1537
+    "auroc": 0.9499,
+    "pr_auc": 0.9109,
+    "brier": 0.08283,
+    "ece": 0.01978,
+    "accuracy": 0.8851,
+    "temperature": 0.9548,
+    "threshold": 0.55
   }
 }

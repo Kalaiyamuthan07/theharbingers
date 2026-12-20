@@ -1,21 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { ScenarioImport } from "./pages/ScenarioImport";
 
-type TabId = "simulate" | "compare" | "models" | "data" | "whatif" | "import";
+type TabId = "predict" | "simulate" | "scorecard" | "whatif" | "data" | "import";
 
 const STRATEGY_LABEL: Record<string, string> = {
-  B0: "No Action",
-  B2: "Nearest Front",
-  O1: "Risk-Weighted",
-  O2: "Look-Ahead",
-  O3: "Look-Ahead + Firebreaks"
+  B0: "No Action (B0)",
+  B2: "Nearest Front (B2)",
+  O1: "Risk-Weighted (O1)",
+  O2: "Look-Ahead (O2)",
+  O3: "Look-Ahead + Firebreaks (O3)"
 };
+
+interface UnitPos {
+  id: string;
+  type: string;
+  r: number;
+  c: number;
+}
 
 function drawGrid(
   canvas: HTMLCanvasElement | null,
   grid: number[][],
   elev?: number[][],
-  mode: "state" | "prob" = "state"
+  mode: "state" | "prob" | "unc" = "state",
+  units?: UnitPos[],
+  overlayCells?: [number, number][]
 ) {
   if (!canvas || !grid.length) return;
   const h = grid.length;
@@ -29,9 +38,15 @@ function drawGrid(
     for (let c = 0; c < w; c++) {
       if (mode === "prob") {
         const p = Math.max(0, Math.min(1, grid[r][c]));
-        const red = Math.round(241 + (180 - 241) * p);
-        const green = Math.round(245 + (60 - 245) * p);
-        const blue = Math.round(249 + (15 - 249) * p);
+        const red = Math.round(241 + (185 - 241) * p);
+        const green = Math.round(245 + (45 - 245) * p);
+        const blue = Math.round(249 + (12 - 249) * p);
+        ctx.fillStyle = `rgb(${red},${green},${blue})`;
+      } else if (mode === "unc") {
+        const p = Math.max(0, Math.min(1, grid[r][c] * 3.0));
+        const red = Math.round(241 + (109 - 241) * p);
+        const green = Math.round(245 + (40 - 245) * p);
+        const blue = Math.round(249 + (217 - 249) * p);
         ctx.fillStyle = `rgb(${red},${green},${blue})`;
       } else {
         const st = grid[r][c];
@@ -47,19 +62,440 @@ function drawGrid(
       ctx.fillRect(c * s, r * s, s, s);
     }
   }
+
+  if (overlayCells && overlayCells.length > 0) {
+    ctx.fillStyle = "#eab308";
+    for (const [rr, cc] of overlayCells) {
+      const dr = Math.floor(rr / 2);
+      const dc = Math.floor(cc / 2);
+      ctx.fillRect(dc * s, dr * s, s, s);
+    }
+  }
+
+  if (units && units.length > 0) {
+    for (const u of units) {
+      const x = u.c * s + s * 0.5;
+      const y = u.r * s + s * 0.5;
+      ctx.beginPath();
+      if (u.type === "bulldozer") {
+        ctx.fillStyle = "#d97706";
+        ctx.fillRect(x - 5, y - 5, 10, 10);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x - 5, y - 5, 10, 10);
+      } else {
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = "#0369a1";
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+function tierPillClass(tier: string): string {
+  if (tier === "Extreme") return "pill pill-danger";
+  if (tier === "High") return "pill pill-warn";
+  if (tier === "Moderate") return "pill pill-neutral";
+  return "pill pill-ok";
+}
+
+function gaugeColor(prob: number): string {
+  if (prob >= 0.78) return "#b91c1c";
+  if (prob >= 0.55) return "#c2410c";
+  if (prob >= 0.30) return "#ca8a04";
+  return "#047857";
+}
+
+interface IgnitionPred {
+  model: string;
+  probability: number;
+  threshold: number;
+  prediction: number;
+  risk_tier: string;
+  confidence: number;
+  derived_features: { wind_x_dry: number; vpd_proxy: number };
+  contributions: { feature: string; value: number; impact: number }[];
+}
+
+interface SpreadHorizon {
+  expected_burned_ha_ml: number;
+  expected_burned_ha_physics: number;
+  expected_sum_ha_ml: number;
+  max_prob: number;
+  mean_uncertainty: number;
+  prob_grid: number[][];
+  uncertainty_grid: number[][];
+  physics_grid: number[][];
+}
+
+interface SpreadPred {
+  model: string;
+  mc_samples: number;
+  elevation: number[][];
+  horizons: Record<string, SpreadHorizon>;
+}
+
+function LivePredictTab() {
+  // Ignition state
+  const [tempC, setTempC] = useState(34);
+  const [humidity, setHumidity] = useState(0.28);
+  const [windSpd, setWindSpd] = useState(8.5);
+  const [moist, setMoist] = useState(0.11);
+  const [ndvi, setNdvi] = useState(0.68);
+  const [slope, setSlope] = useState(18);
+  const [distRoad, setDistRoad] = useState(0.8);
+  const [pop, setPop] = useState(0.45);
+  const [ignPred, setIgnPred] = useState<IgnitionPred | null>(null);
+  const [ignErr, setIgnErr] = useState<string | null>(null);
+
+  // Spread state
+  const [sWind, setSWind] = useState(7.5);
+  const [sDir, setSDir] = useState(225);
+  const [sMoist, setSMoist] = useState(0.11);
+  const [horizon, setHorizon] = useState<"1h" | "3h" | "6h">("6h");
+  const [viewMode, setViewMode] = useState<"prob" | "physics" | "unc">("prob");
+  const [sprPred, setSprPred] = useState<SpreadPred | null>(null);
+  const [sprBusy, setSprBusy] = useState(false);
+  const [sprErr, setSprErr] = useState<string | null>(null);
+  const sprCanvas = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void fetch("/predict/ignition", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          temp_c: tempC,
+          humidity,
+          wind_speed: windSpd,
+          fuel_moisture: moist,
+          ndvi,
+          slope,
+          dist_road: distRoad,
+          pop
+        })
+      })
+        .then(async (r) => {
+          if (!r.ok) throw new Error(await r.text());
+          return r.json();
+        })
+        .then((d) => {
+          setIgnErr(null);
+          setIgnPred(d);
+        })
+        .catch((e) => setIgnErr(String(e)));
+    }, 150);
+    return () => window.clearTimeout(id);
+  }, [tempC, humidity, windSpd, moist, ndvi, slope, distRoad, pop]);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setSprBusy(true);
+      void fetch("/predict/spread", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          wind_speed_mps: sWind,
+          wind_dir_from_deg: sDir,
+          fuel_moisture: sMoist,
+          mc_samples: 6
+        })
+      })
+        .then(async (r) => {
+          if (!r.ok) throw new Error(await r.text());
+          return r.json();
+        })
+        .then((d) => {
+          setSprErr(null);
+          setSprPred(d);
+        })
+        .catch((e) => setSprErr(String(e)))
+        .finally(() => setSprBusy(false));
+    }, 260);
+    return () => window.clearTimeout(id);
+  }, [sWind, sDir, sMoist]);
+
+  useEffect(() => {
+    if (!sprPred) return;
+    const h = sprPred.horizons[horizon];
+    if (!h) return;
+    if (viewMode === "prob") drawGrid(sprCanvas.current, h.prob_grid, undefined, "prob");
+    else if (viewMode === "physics") drawGrid(sprCanvas.current, h.physics_grid, undefined, "prob");
+    else drawGrid(sprCanvas.current, h.uncertainty_grid, undefined, "unc");
+  }, [sprPred, horizon, viewMode]);
+
+  const maxAbsImpact = Math.max(
+    ...(ignPred?.contributions.map((c) => Math.abs(c.impact)) ?? [0.01]),
+    0.01
+  );
+  const curH = sprPred?.horizons[horizon];
+
+  return (
+    <>
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">Live Model Inference</h2>
+          <p className="page-desc">
+            Real-time predictions powered by the trained PyTorch IgnitionMLP and ResidualSpreadUNet checkpoints.
+          </p>
+        </div>
+        <span className="meta-chip">PyTorch Live · Calibrated · MC-Dropout</span>
+      </div>
+
+      {/* Ignition Risk Studio */}
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h3 className="card-title" style={{ margin: 0 }}>1. Ignition Risk Predictor (IgnitionMLP)</h3>
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+              Adjust weather, fuel, and terrain conditions to score calibrated ignition probability.
+            </span>
+          </div>
+          {ignPred && (
+            <span className={tierPillClass(ignPred.risk_tier)}>
+              {ignPred.risk_tier} Risk · {(ignPred.probability * 100).toFixed(1)}%
+            </span>
+          )}
+        </div>
+
+        {ignErr && <div className="notice-error">{ignErr}</div>}
+
+        <div className="split-equal">
+          <div className="slider-grid">
+            <div className="slider-group">
+              <div className="slider-label"><span>Temperature</span><span className="mono">{tempC}°C</span></div>
+              <input type="range" min={12} max={46} step={0.5} value={tempC} onChange={(e) => setTempC(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Humidity</span><span className="mono">{Math.round(humidity * 100)}%</span></div>
+              <input type="range" min={0.1} max={0.92} step={0.01} value={humidity} onChange={(e) => setHumidity(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Wind Speed</span><span className="mono">{windSpd.toFixed(1)} m/s</span></div>
+              <input type="range" min={0.5} max={18} step={0.5} value={windSpd} onChange={(e) => setWindSpd(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Fuel Moisture</span><span className="mono">{moist.toFixed(2)}</span></div>
+              <input type="range" min={0.03} max={0.45} step={0.01} value={moist} onChange={(e) => setMoist(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Vegetation (NDVI)</span><span className="mono">{ndvi.toFixed(2)}</span></div>
+              <input type="range" min={0.1} max={0.95} step={0.01} value={ndvi} onChange={(e) => setNdvi(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Slope</span><span className="mono">{slope}°</span></div>
+              <input type="range" min={0} max={42} step={1} value={slope} onChange={(e) => setSlope(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Dist. to Road</span><span className="mono">{distRoad.toFixed(1)} km</span></div>
+              <input type="range" min={0} max={6} step={0.1} value={distRoad} onChange={(e) => setDistRoad(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Population Index</span><span className="mono">{pop.toFixed(2)}</span></div>
+              <input type="range" min={0} max={1} step={0.02} value={pop} onChange={(e) => setPop(Number(e.target.value))} />
+            </div>
+          </div>
+
+          <div>
+            {ignPred ? (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>Ignition Probability</span>
+                  <span className="mono" style={{ fontSize: 24, fontWeight: 700, color: gaugeColor(ignPred.probability) }}>
+                    {(ignPred.probability * 100).toFixed(1)}%
+                  </span>
+                </div>
+                <div className="gauge-track">
+                  <div
+                    className="gauge-fill"
+                    style={{
+                      width: `${Math.round(ignPred.probability * 100)}%`,
+                      backgroundColor: gaugeColor(ignPred.probability)
+                    }}
+                  />
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--muted)", marginBottom: 14 }}>
+                  <span>Threshold: {(ignPred.threshold * 100).toFixed(0)}%</span>
+                  <span>
+                    Verdict: <strong style={{ color: "var(--ink)" }}>{ignPred.prediction === 1 ? "Ignition Likely" : "Safe / Low Risk"}</strong>
+                  </span>
+                  <span>Conf: {(ignPred.confidence * 100).toFixed(1)}%</span>
+                </div>
+
+                <h4 style={{ margin: "12px 0 8px", fontSize: 12, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--muted)" }}>
+                  Top Factor Impacts (Input × Gradient)
+                </h4>
+                {ignPred.contributions.slice(0, 6).map((c) => (
+                  <div key={c.feature} className="contrib-row">
+                    <span className="mono">{c.feature}</span>
+                    <div className="contrib-track">
+                      <div
+                        className={c.impact >= 0 ? "contrib-fill-pos" : "contrib-fill-neg"}
+                        style={{ width: `${Math.min(100, (Math.abs(c.impact) / maxAbsImpact) * 100)}%` }}
+                      />
+                    </div>
+                    <span className="mono" style={{ textAlign: "right", color: c.impact >= 0 ? "#b91c1c" : "#047857" }}>
+                      {c.impact >= 0 ? "+" : ""}{c.impact.toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </>
+            ) : (
+              <p style={{ color: "var(--muted)" }}>Waiting for IgnitionMLP inference…</p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Spread Forecast Studio */}
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h3 className="card-title" style={{ margin: 0 }}>2. Spread Forecast Surrogate (ResidualSpreadUNet)</h3>
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+              Predicts +1h, +3h, and +6h burn probability with MC-dropout uncertainty against the physics baseline.
+            </span>
+          </div>
+          <div className="controls-row">
+            <div className="segmented" role="group" aria-label="Forecast horizon">
+              {(["1h", "3h", "6h"] as const).map((h) => (
+                <button key={h} className={`seg-btn${horizon === h ? " active" : ""}`} onClick={() => setHorizon(h)}>
+                  +{h}
+                </button>
+              ))}
+            </div>
+            <div className="segmented" role="group" aria-label="Heatmap layer">
+              <button className={`seg-btn${viewMode === "prob" ? " active" : ""}`} onClick={() => setViewMode("prob")}>ML Prob</button>
+              <button className={`seg-btn${viewMode === "physics" ? " active" : ""}`} onClick={() => setViewMode("physics")}>Physics</button>
+              <button className={`seg-btn${viewMode === "unc" ? " active" : ""}`} onClick={() => setViewMode("unc")}>Uncertainty</button>
+            </div>
+          </div>
+        </div>
+
+        {sprErr && <div className="notice-error">{sprErr}</div>}
+
+        <div className="split-sim">
+          <div>
+            <div className="canvas-frame">
+              <canvas ref={sprCanvas} className="sim-canvas" />
+            </div>
+            <div className="legend">
+              {viewMode === "unc" ? (
+                <>
+                  <span className="legend-item"><span className="swatch" style={{ background: "#f1f5f9" }} /> Certain</span>
+                  <span className="legend-item"><span className="swatch" style={{ background: "#6d28d9" }} /> High Uncertainty</span>
+                </>
+              ) : (
+                <>
+                  <span className="legend-item"><span className="swatch" style={{ background: "#f1f5f9" }} /> Low Prob</span>
+                  <span className="legend-item"><span className="swatch" style={{ background: "#b92d0c" }} /> High Burn Prob</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Wind Speed</span><span className="mono">{sWind.toFixed(1)} m/s</span></div>
+              <input type="range" min={0.5} max={14} step={0.5} value={sWind} onChange={(e) => setSWind(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Wind From Direction</span><span className="mono">{sDir}°</span></div>
+              <input type="range" min={0} max={355} step={5} value={sDir} onChange={(e) => setSDir(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Fuel Moisture</span><span className="mono">{sMoist.toFixed(2)}</span></div>
+              <input type="range" min={0.04} max={0.35} step={0.01} value={sMoist} onChange={(e) => setSMoist(Number(e.target.value))} />
+            </div>
+
+            {sprBusy && <p style={{ fontSize: 12, color: "var(--muted)" }}>Running PyTorch U-Net forward passes…</p>}
+
+            {curH && (
+              <div className="grid-kpi" style={{ marginTop: 14, gridTemplateColumns: "repeat(2, 1fr)" }}>
+                <div className="kpi-card">
+                  <div className="kpi-label">U-Net (+{horizon})</div>
+                  <div className="kpi-value">{curH.expected_burned_ha_ml.toFixed(0)} ha</div>
+                  <div className="kpi-sub">Expected sum: {curH.expected_sum_ha_ml.toFixed(0)} ha</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Physics MC (+{horizon})</div>
+                  <div className="kpi-value">{curH.expected_burned_ha_physics.toFixed(0)} ha</div>
+                  <div className="kpi-sub">Avg uncertainty: {curH.mean_uncertainty.toFixed(3)}</div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
 }
 
 interface SimResponse {
   elevation: number[][];
   frames: number[][][];
+  unit_frames?: UnitPos[][];
+  burning_series?: number[];
+  burned_series?: number[];
   burned_area_ha: number;
   drops_used: number;
   travel_distance_m: number;
   config_hash: string;
 }
 
+function FireChart({
+  burned,
+  burning,
+  currentStep
+}: {
+  burned: number[];
+  burning: number[];
+  currentStep: number;
+}) {
+  if (!burned.length) return null;
+  const w = 360;
+  const h = 110;
+  const pad = 10;
+  const maxY = Math.max(...burned, ...burning, 10);
+  const toX = (i: number) => pad + (i / Math.max(burned.length - 1, 1)) * (w - pad * 2);
+  const toY = (v: number) => h - pad - (v / maxY) * (h - pad * 2);
+  const line = (arr: number[]) =>
+    arr.map((v, i) => `${i === 0 ? "M" : "L"}${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(" ");
+
+  return (
+    <div className="chart-box">
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>
+        <span>Burned vs Active Fire (ha)</span>
+        <span className="mono">Peak: {Math.round(maxY)} ha</span>
+      </div>
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: "100%", height: "auto", display: "block" }}>
+        <path d={line(burned)} fill="none" stroke="#475569" strokeWidth={2} />
+        <path d={line(burning)} fill="none" stroke="#ea580c" strokeWidth={2} />
+        <line
+          x1={toX(currentStep)}
+          y1={pad}
+          x2={toX(currentStep)}
+          y2={h - pad}
+          stroke="#c2410c"
+          strokeDasharray="3 3"
+          strokeWidth={1.2}
+        />
+      </svg>
+      <div className="legend" style={{ marginTop: 6 }}>
+        <span className="legend-item"><span className="swatch" style={{ background: "#475569" }} /> Total Burned</span>
+        <span className="legend-item"><span className="swatch" style={{ background: "#ea580c" }} /> Active Burning</span>
+      </div>
+    </div>
+  );
+}
+
 function SimulateTab() {
-  const [strategy, setStrategy] = useState("O1");
+  const [strategy, setStrategy] = useState("O3");
+  const [seed, setSeed] = useState(42);
+  const [speedMs, setSpeedMs] = useState(160);
   const [data, setData] = useState<SimResponse | null>(null);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -70,7 +506,7 @@ function SimulateTab() {
     setBusy(true);
     setPlaying(false);
     try {
-      const res = await fetch(`/simulate?strategy=${strategy}&seed=42&max_steps=24`, {
+      const res = await fetch(`/simulate?strategy=${strategy}&seed=${seed}&max_steps=24`, {
         method: "POST"
       });
       if (res.ok) {
@@ -84,42 +520,55 @@ function SimulateTab() {
 
   useEffect(() => {
     void runSim();
-  }, [strategy]);
+  }, [strategy, seed]);
 
   useEffect(() => {
     if (!playing || !data) return;
     const id = window.setInterval(() => {
       setT((prev) => (prev + 1 < data.frames.length ? prev + 1 : 0));
-    }, 180);
+    }, speedMs);
     return () => window.clearInterval(id);
-  }, [playing, data]);
+  }, [playing, data, speedMs]);
 
   useEffect(() => {
-    if (data) drawGrid(ref.current, data.frames[t] ?? data.frames[0], data.elevation, "state");
+    if (data) {
+      drawGrid(
+        ref.current,
+        data.frames[t] ?? data.frames[0],
+        data.elevation,
+        "state",
+        data.unit_frames?.[t]
+      );
+    }
   }, [data, t]);
 
   return (
     <>
       <div className="page-header">
-        <h2 className="page-title">Simulate</h2>
+        <div>
+          <h2 className="page-title">Simulate Containment</h2>
+          <p className="page-desc">Step through unit dispatch, suppression drops, and dozer firebreaks on a 64×64 terrain grid.</p>
+        </div>
         <div className="controls-row">
-          <select
-            className="select-input"
-            aria-label="Strategy"
-            value={strategy}
-            onChange={(e) => setStrategy(e.target.value)}
-          >
-            <option value="B0">No Action</option>
-            <option value="B2">Nearest Front</option>
-            <option value="O1">Risk-Weighted</option>
-            <option value="O2">Look-Ahead</option>
-            <option value="O3">Look-Ahead + Firebreaks</option>
+          <select className="select-input" aria-label="Strategy" value={strategy} onChange={(e) => setStrategy(e.target.value)}>
+            <option value="B0">No Action (B0)</option>
+            <option value="B2">Nearest Front (B2)</option>
+            <option value="O1">Risk-Weighted (O1)</option>
+            <option value="O2">Look-Ahead (O2)</option>
+            <option value="O3">Look-Ahead + Firebreaks (O3)</option>
           </select>
-          <button
-            className="btn btn-primary"
-            onClick={() => setPlaying((p) => !p)}
-            disabled={!data}
-          >
+          <select className="select-input" aria-label="Seed" value={seed} onChange={(e) => setSeed(Number(e.target.value))}>
+            <option value={42}>Seed 42</option>
+            <option value={100}>Seed 100</option>
+            <option value={777}>Seed 777</option>
+            <option value={2026}>Seed 2026</option>
+          </select>
+          <select className="select-input" aria-label="Speed" value={speedMs} onChange={(e) => setSpeedMs(Number(e.target.value))}>
+            <option value={300}>Slow</option>
+            <option value={160}>Normal</option>
+            <option value={75}>Fast</option>
+          </select>
+          <button className="btn btn-primary" onClick={() => setPlaying((p) => !p)} disabled={!data}>
             {playing ? "Pause" : "Play"}
           </button>
           <button className="btn" disabled={busy} onClick={() => void runSim()}>
@@ -130,7 +579,7 @@ function SimulateTab() {
 
       <div className="grid-kpi">
         <div className="kpi-card">
-          <div className="kpi-label">Burned Area</div>
+          <div className="kpi-label">Final Burned Area</div>
           <div className="kpi-value">{data ? `${data.burned_area_ha.toFixed(0)} ha` : "0 ha"}</div>
         </div>
         <div className="kpi-card">
@@ -138,11 +587,11 @@ function SimulateTab() {
           <div className="kpi-value">{data ? data.drops_used : "0"}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Distance</div>
+          <div className="kpi-label">Fleet Distance</div>
           <div className="kpi-value">{data ? `${(data.travel_distance_m / 1000).toFixed(1)} km` : "0 km"}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Time</div>
+          <div className="kpi-label">Elapsed Time</div>
           <div className="kpi-value">{t * 10} min</div>
         </div>
       </div>
@@ -159,31 +608,44 @@ function SimulateTab() {
               <span className="legend-item"><span className="swatch" style={{ background: "#475569" }} /> Burned</span>
               <span className="legend-item"><span className="swatch" style={{ background: "#0284c7" }} /> Suppressed</span>
               <span className="legend-item"><span className="swatch" style={{ background: "#ca8a04" }} /> Firebreak</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#0369a1", borderRadius: "999px" }} /> Crew/Air</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#d97706" }} /> Dozer</span>
             </div>
           </div>
 
           <div>
             <h3 className="card-title">Timeline</h3>
             {data ? (
-              <div className="slider-group">
-                <div className="slider-label">
-                  <span>Step {t}</span>
-                  <span className="mono">{data.frames.length - 1} max</span>
+              <>
+                <div className="slider-group">
+                  <div className="slider-label">
+                    <span>Step {t}</span>
+                    <span className="mono">{data.frames.length - 1} max</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Timeline step"
+                    min={0}
+                    max={data.frames.length - 1}
+                    value={t}
+                    onChange={(e) => {
+                      setPlaying(false);
+                      setT(Number(e.target.value));
+                    }}
+                  />
                 </div>
-                <input
-                  type="range"
-                  aria-label="Timeline step"
-                  min={0}
-                  max={data.frames.length - 1}
-                  value={t}
-                  onChange={(e) => {
-                    setPlaying(false);
-                    setT(Number(e.target.value));
-                  }}
+                <div className="controls-row">
+                  <button className="btn" onClick={() => setT((p) => Math.max(0, p - 1))}>Prev</button>
+                  <button className="btn" onClick={() => setT((p) => Math.min(data.frames.length - 1, p + 1))}>Next</button>
+                </div>
+                <FireChart
+                  burned={data.burned_series ?? []}
+                  burning={data.burning_series ?? []}
+                  currentStep={t}
                 />
-              </div>
+              </>
             ) : (
-              <p style={{ color: "var(--muted)" }}>Loading simulation</p>
+              <p style={{ color: "var(--muted)" }}>Loading simulation…</p>
             )}
           </div>
         </div>
@@ -192,160 +654,388 @@ function SimulateTab() {
   );
 }
 
-function CompareTab() {
-  const [data, setData] = useState<{
+interface SuiteData {
+  accuracy_eval?: {
+    is_synthetic_holdout?: boolean;
+    ignition?: Record<string, Record<string, number> | number>;
+    spread?: {
+      n_test_episodes?: number;
+      horizons?: Record<string, Record<string, Record<string, number>>>;
+    };
+  };
+  scenario_benchmark?: {
     n_seeds?: number;
     summary?: Record<string, Record<string, unknown>>;
-  } | null>(null);
-  const [pareto, setPareto] = useState<{ n_units: number; burned_area_ha: number }[]>([]);
-
-  useEffect(() => {
-    void fetch("/compare").then((r) => r.json()).then(setData).catch(() => {});
-    void fetch("/pareto").then((r) => r.json()).then((b) => setPareto(b.curve ?? [])).catch(() => {});
-  }, []);
-
-  const summary = data?.summary ?? {};
-  const maxPareto = Math.max(...pareto.map((p) => p.burned_area_ha), 1);
-
-  return (
-    <>
-      <div className="page-header">
-        <h2 className="page-title">Compare</h2>
-      </div>
-
-      <div className="card">
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Strategy</th>
-                <th className="num">Burned (ha)</th>
-                <th className="num">Contained</th>
-                <th className="num">Drops</th>
-                <th className="num">Reduction</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(summary).map(([sid, m]) => {
-                const ba = m.burned_area_ha as { mean: number } | undefined;
-                const dr = m.drops_used as { mean: number } | undefined;
-                const red = Number(m.reduction_vs_B0_pct ?? 0);
-                return (
-                  <tr key={sid}>
-                    <td><strong>{STRATEGY_LABEL[sid] ?? sid}</strong></td>
-                    <td className="num mono">{ba ? ba.mean.toFixed(1) : String(m.mean_burned_ha ?? "")}</td>
-                    <td className="num">{Math.round(Number(m.contained_rate ?? 0) * 100)}%</td>
-                    <td className="num mono">{dr ? dr.mean.toFixed(1) : String(m.mean_drops ?? "")}</td>
-                    <td className="num">
-                      <span className={`pill ${red > 0 ? "pill-ok" : "pill-neutral"}`}>
-                        {red > 0 ? `${red}%` : "Baseline"}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {pareto.length > 0 && (
-        <div className="card">
-          <h3 className="card-title">Fleet Size</h3>
-          {pareto.map((p) => (
-            <div key={p.n_units} className="bar-row">
-              <span>{p.n_units} unit{p.n_units > 1 ? "s" : ""}</span>
-              <div className="bar-track">
-                <div className="bar-fill" style={{ width: `${(p.burned_area_ha / maxPareto) * 100}%` }} />
-              </div>
-              <span className="mono" style={{ textAlign: "right" }}>{p.burned_area_ha} ha</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </>
-  );
+  };
+  robustness?: {
+    perturbations?: string[];
+    summary?: Record<string, Record<string, Record<string, number>>>;
+  };
 }
 
-function ModelsTab() {
-  const [models, setModels] = useState<{
-    ignition?: Record<string, Record<string, number>>;
-    spread?: { horizons?: Record<string, Record<string, Record<string, number>>> };
-  } | null>(null);
+function ScorecardTab() {
+  const [suite, setSuite] = useState<SuiteData | null>(null);
+  const [pareto, setPareto] = useState<{ n_units: number; burned_area_ha: number }[]>([]);
   const [explain, setExplain] = useState<{ feature: string; importance: number }[]>([]);
+  const [view, setView] = useState<"all" | "accuracy" | "scenarios">("all");
+  const [horizon, setHorizon] = useState<"1h" | "3h" | "6h">("6h");
 
   useEffect(() => {
-    void fetch("/models").then((r) => r.json()).then(setModels).catch(() => {});
-    void fetch("/explain/ignition")
-      .then((r) => r.json())
-      .then((b) => setExplain(b.importances ?? []))
-      .catch(() => {});
+    void fetch("/evaluate/suite").then((r) => r.json()).then(setSuite).catch(() => {});
+    void fetch("/pareto").then((r) => r.json()).then((b) => setPareto(b.curve ?? [])).catch(() => {});
+    void fetch("/explain/ignition").then((r) => r.json()).then((b) => setExplain(b.importances ?? [])).catch(() => {});
   }, []);
 
+  const ignObj = suite?.accuracy_eval?.ignition ?? {};
+  const ignRows = Object.entries(ignObj).filter(([k, v]) => k !== "n_test_samples" && typeof v === "object") as [string, Record<string, number>][];
+  const spreadRows = suite?.accuracy_eval?.spread?.horizons?.[horizon] ?? {};
+  const summary = suite?.scenario_benchmark?.summary ?? {};
+  const maxPareto = Math.max(...pareto.map((p) => p.burned_area_ha), 1);
   const maxImp = Math.max(...explain.map((e) => e.importance), 0.01);
-  const spread6h = models?.spread?.horizons?.["6h"];
+  const robSummary = suite?.robustness?.summary ?? {};
 
   return (
     <>
       <div className="page-header">
-        <h2 className="page-title">Models</h2>
+        <div>
+          <h2 className="page-title">Dual Evaluation Scorecard</h2>
+          <p className="page-desc">
+            Ready for both ML accuracy judging and operational scenario judging. Holdouts are flagged synthetic.
+          </p>
+        </div>
+        <div className="segmented">
+          <button className={`seg-btn${view === "all" ? " active" : ""}`} onClick={() => setView("all")}>Both</button>
+          <button className={`seg-btn${view === "accuracy" ? " active" : ""}`} onClick={() => setView("accuracy")}>Accuracy Eval</button>
+          <button className={`seg-btn${view === "scenarios" ? " active" : ""}`} onClick={() => setView("scenarios")}>Scenario Eval</button>
+        </div>
       </div>
 
-      <div className="split-equal">
-        <div className="card">
-          <h3 className="card-title">Spread Forecast (6h)</h3>
-          {spread6h ? (
+      {(view === "all" || view === "accuracy") && (
+        <>
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title" style={{ margin: 0 }}>Accuracy Eval — Ignition Risk Models</h3>
+              <span className="pill pill-neutral">
+                Holdout n={String(ignObj.n_test_samples ?? "—")} (synthetic)
+              </span>
+            </div>
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
                     <th>Model</th>
-                    <th className="num">IoU</th>
+                    <th className="num">Accuracy</th>
                     <th className="num">F1</th>
+                    <th className="num">AUROC</th>
+                    <th className="num">PR-AUC</th>
                     <th className="num">Brier</th>
+                    <th className="num">ECE</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {Object.entries(spread6h).map(([name, m]) => (
-                    <tr key={name}>
+                  {ignRows.map(([name, m]) => (
+                    <tr key={name} className={name === "pytorch_ignition_mlp" ? "row-highlight" : ""}>
                       <td><strong>{name.replaceAll("_", " ")}</strong></td>
-                      <td className="num mono">{m.iou?.toFixed(3)}</td>
-                      <td className="num mono">{m.dice_f1?.toFixed(3)}</td>
-                      <td className="num mono">{m.brier?.toFixed(4)}</td>
+                      <td className="num mono"><strong>{((m.accuracy ?? 0) * 100).toFixed(2)}%</strong></td>
+                      <td className="num mono">{m.f1?.toFixed(3) ?? "—"}</td>
+                      <td className="num mono">{m.auroc?.toFixed(4) ?? "—"}</td>
+                      <td className="num mono">{m.pr_auc?.toFixed(4) ?? "—"}</td>
+                      <td className="num mono">{m.brier?.toFixed(4) ?? "—"}</td>
+                      <td className="num mono">{m.ece?.toFixed(4) ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          ) : (
-            <p style={{ color: "var(--muted)" }}>Loading metrics</p>
-          )}
-        </div>
+          </div>
 
-        <div className="card">
-          <h3 className="card-title">Feature Importance</h3>
-          {explain.length > 0 ? (
-            explain.map((e) => (
-              <div key={e.feature} className="bar-row">
-                <span className="mono">{e.feature}</span>
-                <div className="bar-track">
-                  <div className="bar-fill" style={{ width: `${(e.importance / maxImp) * 100}%` }} />
+          <div className="split-equal">
+            <div className="card">
+              <div className="card-header">
+                <h3 className="card-title" style={{ margin: 0 }}>Accuracy Eval — Spread Forecast</h3>
+                <div className="segmented">
+                  {(["1h", "3h", "6h"] as const).map((h) => (
+                    <button key={h} className={`seg-btn${horizon === h ? " active" : ""}`} onClick={() => setHorizon(h)}>
+                      +{h}
+                    </button>
+                  ))}
                 </div>
-                <span className="mono" style={{ textAlign: "right" }}>
-                  {(e.importance * 100).toFixed(0)}%
-                </span>
               </div>
-            ))
-          ) : (
-            <p style={{ color: "var(--muted)" }}>Loading</p>
-          )}
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Model</th>
+                      <th className="num">Accuracy</th>
+                      <th className="num">F1/Dice</th>
+                      <th className="num">IoU</th>
+                      <th className="num">Brier</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(spreadRows).map(([name, m]) => (
+                      <tr key={name} className={name === "residual_unet" ? "row-highlight" : ""}>
+                        <td><strong>{name.replaceAll("_", " ")}</strong></td>
+                        <td className="num mono">{((m.accuracy ?? 0) * 100).toFixed(2)}%</td>
+                        <td className="num mono">{m.dice_f1?.toFixed(3)}</td>
+                        <td className="num mono">{m.iou?.toFixed(3)}</td>
+                        <td className="num mono">{m.brier?.toFixed(4)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="card">
+              <h3 className="card-title">Global Feature Importance</h3>
+              {explain.length > 0 ? (
+                explain.map((e) => (
+                  <div key={e.feature} className="bar-row">
+                    <span className="mono">{e.feature}</span>
+                    <div className="bar-track">
+                      <div className="bar-fill" style={{ width: `${(e.importance / maxImp) * 100}%` }} />
+                    </div>
+                    <span className="mono" style={{ textAlign: "right" }}>
+                      {(e.importance * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <p style={{ color: "var(--muted)" }}>Loading feature attribution…</p>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {(view === "all" || view === "scenarios") && (
+        <>
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title" style={{ margin: 0 }}>
+                Scenario Eval — Paired Benchmark ({suite?.scenario_benchmark?.n_seeds ?? 0} Seeds)
+              </h3>
+              <span className="pill pill-neutral">95% Bootstrap CI · Wilcoxon</span>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Strategy</th>
+                    <th className="num">Mean Burned (ha)</th>
+                    <th className="num">95% CI</th>
+                    <th className="num">Contained</th>
+                    <th className="num">Drops</th>
+                    <th className="num">vs B0</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(summary).map(([sid, m]) => {
+                    const ba = m.burned_area_ha as { mean: number; ci_low: number; ci_high: number } | undefined;
+                    const dr = m.drops_used as { mean: number } | undefined;
+                    const red = Number(m.reduction_vs_B0_pct ?? 0);
+                    return (
+                      <tr key={sid} className={sid.startsWith("O") ? "row-highlight" : ""}>
+                        <td><strong>{STRATEGY_LABEL[sid] ?? sid}</strong></td>
+                        <td className="num mono">{ba ? ba.mean.toFixed(1) : "—"}</td>
+                        <td className="num mono">{ba ? `${ba.ci_low.toFixed(0)}–${ba.ci_high.toFixed(0)}` : "—"}</td>
+                        <td className="num">{Math.round(Number(m.contained_rate ?? 0) * 100)}%</td>
+                        <td className="num mono">{dr ? dr.mean.toFixed(1) : "—"}</td>
+                        <td className="num">
+                          <span className={`pill ${red > 0 ? "pill-ok" : "pill-neutral"}`}>
+                            {red > 0 ? `-${red}%` : "Baseline"}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="split-equal">
+            {Object.keys(robSummary).length > 0 && (
+              <div className="card">
+                <h3 className="card-title">Perturbation Robustness Matrix (Mean Burned ha)</h3>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Scenario</th>
+                        {Object.keys(Object.values(robSummary)[0] ?? {}).map((s) => (
+                          <th key={s} className="num">{s}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(robSummary).map(([pert, strats]) => (
+                        <tr key={pert}>
+                          <td className="mono">{pert}</td>
+                          {Object.values(strats).map((val, idx) => (
+                            <td key={idx} className="num mono">
+                              {typeof val === "object" ? Number(val.mean_burned_ha ?? val.burned_area_ha ?? 0).toFixed(0) : String(val)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {pareto.length > 0 && (
+              <div className="card">
+                <h3 className="card-title">Fleet Size Pareto Curve</h3>
+                {pareto.map((p) => (
+                  <div key={p.n_units} className="bar-row">
+                    <span>{p.n_units} unit{p.n_units > 1 ? "s" : ""}</span>
+                    <div className="bar-track">
+                      <div className="bar-fill" style={{ width: `${(p.burned_area_ha / maxPareto) * 100}%` }} />
+                    </div>
+                    <span className="mono" style={{ textAlign: "right" }}>{p.burned_area_ha} ha</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+interface WhatIfRes {
+  burned_area_ci: { mean: number; ci_low: number; ci_high: number };
+  config_hash: string;
+  prob_grid_downsampled: number[][];
+  replan_marker_step: number;
+  unit_explanations: {
+    unit_id: string;
+    action_type: string;
+    target: [number, number];
+    threat: number;
+    travel_cost: number;
+    reason: string;
+  }[];
+  firebreak_cells: [number, number][];
+}
+
+function WhatIfTab() {
+  const [wind, setWind] = useState(6.0);
+  const [windDir, setWindDir] = useState(225);
+  const [moist, setMoist] = useState(0.12);
+  const [res, setRes] = useState<WhatIfRes | null>(null);
+  const ref = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void fetch("/whatif", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          wind_speed_mps: wind,
+          wind_dir_from_deg: windDir,
+          fuel_moisture: moist,
+          n_ensemble: 6,
+          max_steps: 20
+        })
+      })
+        .then((r) => r.json())
+        .then(setRes)
+        .catch(() => {});
+    }, 180);
+    return () => window.clearTimeout(id);
+  }, [wind, windDir, moist]);
+
+  useEffect(() => {
+    if (res) {
+      drawGrid(ref.current, res.prob_grid_downsampled, undefined, "prob", undefined, res.firebreak_cells);
+    }
+  }, [res]);
+
+  return (
+    <>
+      <div className="page-header">
+        <div>
+          <h2 className="page-title">What-If & Explainable Dispatch</h2>
+          <p className="page-desc">Test wind shifts and moisture changes with planned dozer firebreaks and unit assignments.</p>
         </div>
       </div>
 
-      <details className="card">
-        <summary style={{ cursor: "pointer", fontWeight: 600 }}>Raw Metrics JSON</summary>
-        <pre className="code-block" style={{ marginTop: 12 }}>{JSON.stringify(models, null, 2)}</pre>
-      </details>
+      <div className="card">
+        <div className="split-sim">
+          <div>
+            <div className="canvas-frame">
+              <canvas ref={ref} className="sim-canvas" />
+            </div>
+            <div className="legend">
+              <span className="legend-item"><span className="swatch" style={{ background: "#f1f5f9" }} /> Low risk</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#b92d0c" }} /> High risk</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#eab308" }} /> Planned Firebreak</span>
+            </div>
+          </div>
+
+          <div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Wind Speed</span><span className="mono">{wind.toFixed(1)} m/s</span></div>
+              <input type="range" min={0} max={14} step={0.5} value={wind} onChange={(e) => setWind(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Wind From Direction</span><span className="mono">{windDir}°</span></div>
+              <input type="range" min={0} max={355} step={5} value={windDir} onChange={(e) => setWindDir(Number(e.target.value))} />
+            </div>
+            <div className="slider-group">
+              <div className="slider-label"><span>Fuel Moisture</span><span className="mono">{moist.toFixed(2)}</span></div>
+              <input type="range" min={0.04} max={0.35} step={0.01} value={moist} onChange={(e) => setMoist(Number(e.target.value))} />
+            </div>
+
+            {res && (
+              <>
+                <div className="grid-kpi" style={{ marginTop: 14, gridTemplateColumns: "repeat(2, 1fr)" }}>
+                  <div className="kpi-card">
+                    <div className="kpi-label">Expected Burned</div>
+                    <div className="kpi-value">{res.burned_area_ci.mean.toFixed(0)} ha</div>
+                  </div>
+                  <div className="kpi-card">
+                    <div className="kpi-label">95% Range</div>
+                    <div className="kpi-value" style={{ fontSize: 16, paddingTop: 4 }}>
+                      {res.burned_area_ci.ci_low.toFixed(0)}–{res.burned_area_ci.ci_high.toFixed(0)} ha
+                    </div>
+                  </div>
+                </div>
+
+                {res.unit_explanations?.length > 0 && (
+                  <div className="table-wrap" style={{ marginTop: 12 }}>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Unit</th>
+                          <th>Action</th>
+                          <th>Target</th>
+                          <th>Reason</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {res.unit_explanations.map((u) => (
+                          <tr key={u.unit_id}>
+                            <td className="mono"><strong>{u.unit_id}</strong></td>
+                            <td><span className="pill pill-neutral">{u.action_type}</span></td>
+                            <td className="mono">({u.target[0]}, {u.target[1]})</td>
+                            <td style={{ fontSize: 12 }}>{u.reason}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
     </>
   );
 }
@@ -364,7 +1054,10 @@ function DataTab() {
   return (
     <>
       <div className="page-header">
-        <h2 className="page-title">Data</h2>
+        <div>
+          <h2 className="page-title">Data & Drift Monitoring</h2>
+          <p className="page-desc">Population Stability Index (PSI) comparing incoming data against the training baseline.</p>
+        </div>
         {drift?.drift?.overall_status && (
           <span className={`pill ${drift.drift.overall_status === "low" ? "pill-ok" : "pill-warn"}`}>
             Drift: {drift.drift.overall_status}
@@ -411,117 +1104,14 @@ function DataTab() {
   );
 }
 
-function WhatIfTab() {
-  const [wind, setWind] = useState(6.0);
-  const [moist, setMoist] = useState(0.12);
-  const [res, setRes] = useState<{
-    burned_area_ci: { mean: number; ci_low: number; ci_high: number };
-    config_hash: string;
-    prob_grid_downsampled: number[][];
-    replan_marker_step: number;
-  } | null>(null);
-  const ref = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void fetch("/whatif", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          wind_speed_mps: wind,
-          fuel_moisture: moist,
-          n_ensemble: 5,
-          max_steps: 20
-        })
-      })
-        .then((r) => r.json())
-        .then(setRes)
-        .catch(() => {});
-    }, 180);
-    return () => window.clearTimeout(id);
-  }, [wind, moist]);
-
-  useEffect(() => {
-    if (res) drawGrid(ref.current, res.prob_grid_downsampled, undefined, "prob");
-  }, [res]);
-
-  return (
-    <>
-      <div className="page-header">
-        <h2 className="page-title">What-If</h2>
-      </div>
-
-      <div className="card">
-        <div className="split-sim">
-          <div>
-            <div className="canvas-frame">
-              <canvas ref={ref} className="sim-canvas" />
-            </div>
-            <div className="legend">
-              <span className="legend-item"><span className="swatch" style={{ background: "#f1f5f9" }} /> Low risk</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#b43c0f" }} /> High risk</span>
-            </div>
-          </div>
-
-          <div>
-            <div className="slider-group">
-              <div className="slider-label">
-                <span>Wind Speed</span>
-                <span className="mono">{wind.toFixed(1)} m/s</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={14}
-                step={0.5}
-                value={wind}
-                onChange={(e) => setWind(Number(e.target.value))}
-              />
-            </div>
-            <div className="slider-group">
-              <div className="slider-label">
-                <span>Fuel Moisture</span>
-                <span className="mono">{moist.toFixed(2)}</span>
-              </div>
-              <input
-                type="range"
-                min={0.04}
-                max={0.35}
-                step={0.01}
-                value={moist}
-                onChange={(e) => setMoist(Number(e.target.value))}
-              />
-            </div>
-
-            {res && (
-              <div className="grid-kpi" style={{ marginTop: 16 }}>
-                <div className="kpi-card">
-                  <div className="kpi-label">Expected Burned</div>
-                  <div className="kpi-value">{res.burned_area_ci.mean.toFixed(0)} ha</div>
-                </div>
-                <div className="kpi-card">
-                  <div className="kpi-label">Range</div>
-                  <div className="kpi-value" style={{ fontSize: 16, paddingTop: 4 }}>
-                    {res.burned_area_ci.ci_low.toFixed(0)} to {res.burned_area_ci.ci_high.toFixed(0)} ha
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
-
 export function App() {
-  const [tab, setTab] = useState<TabId>("simulate");
+  const [tab, setTab] = useState<TabId>("predict");
   const tabs: { id: TabId; label: string }[] = [
+    { id: "predict", label: "Live Predict" },
     { id: "simulate", label: "Simulate" },
-    { id: "compare", label: "Compare" },
-    { id: "models", label: "Models" },
-    { id: "data", label: "Data" },
+    { id: "scorecard", label: "Scorecard" },
     { id: "whatif", label: "What-If" },
+    { id: "data", label: "Data & Drift" },
     { id: "import", label: "Import" }
   ];
 
@@ -530,11 +1120,14 @@ export function App() {
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand-row">
-            <h1 className="brand-title">
-              <span className="brand-mark" aria-hidden="true" />
-              Fireline
-            </h1>
-            <span className="status-badge">Offline</span>
+            <div className="brand-group">
+              <h1 className="brand-title">
+                <span className="brand-mark" aria-hidden="true" />
+                Fireline
+              </h1>
+              <span className="brand-subtitle">Wildfire Risk, Forecast & Containment Platform</span>
+            </div>
+            <span className="status-badge"><span className="status-dot" /> Offline Ready</span>
           </div>
           <nav className="tab-bar" aria-label="Primary navigation">
             {tabs.map((item) => (
@@ -551,13 +1144,18 @@ export function App() {
       </header>
 
       <main className="main-content">
+        {tab === "predict" && <LivePredictTab />}
         {tab === "simulate" && <SimulateTab />}
-        {tab === "compare" && <CompareTab />}
-        {tab === "models" && <ModelsTab />}
-        {tab === "data" && <DataTab />}
+        {tab === "scorecard" && <ScorecardTab />}
         {tab === "whatif" && <WhatIfTab />}
+        {tab === "data" && <DataTab />}
         {tab === "import" && <ScenarioImport />}
       </main>
+
+      <footer className="footer">
+        <span>Fireline v0.2.0 · PyTorch IgnitionMLP & ResidualSpreadUNet</span>
+        <span>Zero network calls · 64×64 grid · 100 m/cell · 10 min/step</span>
+      </footer>
     </div>
   );
 }
