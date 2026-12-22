@@ -5,7 +5,12 @@
   "training_method": "instruction",
   "max_iterations": 2,
   "experiment_id": "03a52922-cad2-4e6a-9f65-6f611204d448",
-  "status": "running",
+  "status": "succeeded",
   "raw": "AutoscientistRun(id='03a52922-cad2-4e6a-9f65-6f611204d448', dataset_id='b0da4c74-a4c5-49c1-a246-564eabd1f580', model='Qwen/Qwen3.5-2B', status='running', created_at=datetime.datetime(2026, 12, 22, 18, 23, 43, 753000, tzinfo=datetime.timezone.utc), completed_at=None, iterations_completed=0.0, max_iterations=2.0, target_win_rate=0.7, best_win_rate=None, training_method='instruction', alignment_dpo_fraction=None, best_hyperparams=None, column_mapping=ColumnMapping(prompt='original_prompt', completion='original_completion', reasoning_trace=None, chosen=None, rejected=None), warm_start=None, download_available=False, error=None, score_metric='win_rate', best_accuracy=None)",
-  "note": "Uploaded strictly synthetic radio-report text only. Never organiser or blind data."
+  "note": "Uploaded strictly synthetic radio-report text only. Never organiser or blind data.",
+  "iterations_completed": 1.0,
+  "best_win_rate": 0.9962,
+  "best_accuracy": null,
+  "download_available": true,
+  "error": null
 }

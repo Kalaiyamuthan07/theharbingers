@@ -9,8 +9,9 @@ Offline wildfire simulation, state estimation, forecasting, and multi-agent cont
 uv sync --extra ml --extra dev
 cd web && npm install && npm run build && cd ..
 
-# 2. Check environment and artifacts
-uv run python fireline.py doctor
+# 2. Build/train local artifacts on a fresh clone
+uv run python fireline.py train ignition_given
+uv run python fireline.py doctor --json
 
 # 3. Start the local app (serves API + built UI on one port)
 uv run python fireline.py start --port 8000
@@ -61,6 +62,8 @@ Every command supports `--help` and `--json` via `python fireline.py`:
   - `A4` (learned source trust) beats `A3` (equal trust) and `A2` (physics only) on `active_now` Brier (**0.1119** vs `0.1203` / `0.1538`), `new_30` PR-AUC (**0.0605**), and `new_60` PR-AUC (**0.1048**).
 - **Dispatch benchmark** (`100` paired synthetic seeds):
   - `B0`: `865.66 ha` | `B2`: `542.12 ha` (`-37.37%` vs `B0`) | `O1`: **`536.78 ha`** (`-37.99%` vs `B0`; `O1 - B2 = -5.34 ha`, 95% CI `[-46.9, +30.0]`, `p = 0.133`)
+- **Adaption AutoScientist report reader** (`Qwen/Qwen3.5-2B`, `1,200` strictly synthetic rows, run `03a52922-...`):
+  - Status: **`succeeded`** (`1.0 / 2.0` iterations, `download_available: true`) | **`best_win_rate: 0.9962` (`99.62%`)**
 
 ## Tests
 
@@ -74,5 +77,5 @@ Full technical details: [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md) | B
 
 - `CAL01` is a single labelled Blackout scenario; `BLIND01` and `BLIND02` have no ground truth labels.
 - Spread U-Net and 100-seed dispatch benchmarks use synthetic data (`is_synthetic: true`).
-- Adaption Qwen report-reader training requires `ADAPTION_API_KEY` and explicit approval before running.
+- Adaption `Qwen/Qwen3.5-2B` report reader win rate (`0.9962`) is on the synthetic dataset; test on human-written radio messages before replacing the offline rules parser.
 - Decision support only — not validated for live life-safety use.
