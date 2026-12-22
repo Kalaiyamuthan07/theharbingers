@@ -1,46 +1,78 @@
-# Fireline — Autonomous Wildfire Simulation & Containment Platform
+# Fireline
 
-Ooty Hacks 2026 — Mission 01: **The Fireline**.
-
-An offline-capable, PyTorch-based wildfire simulation, predictive risk modeling,
-multi-agent firefighting coordination, resource optimisation, and evaluation platform
-built on a fixed **64 × 64** grid (**100 m/cell**, **10-minute** simulation steps).
+Offline wildfire simulation, state estimation, forecasting, and multi-agent containment platform (**64 × 64** grid, **100 m/cell**, **10-minute** steps). Built with **PyTorch**, **FastAPI**, and **React + Vite**. Zero runtime internet calls.
 
 ## Quickstart
 
 ```bash
-uv sync --extra dev
+# 1. Install dependencies
+uv sync --extra ml --extra dev
+cd web && npm install && npm run build && cd ..
+
+# 2. Check environment and artifacts
+uv run python fireline.py doctor
+
+# 3. Start the local app (serves API + built UI on one port)
+uv run python fireline.py start --port 8000
+```
+
+Open `http://127.0.0.1:8000/`.
+
+For dev mode with hot reload:
+```bash
+# Terminal 1 (backend)
+uv run uvicorn --app-dir src fireline.api.app:app --host 127.0.0.1 --port 8000
+
+# Terminal 2 (frontend)
+cd web && npm run dev -- --host 127.0.0.1 --port 5173
+```
+
+## CLI Commands
+
+Every command supports `--help` and `--json` via `python fireline.py`:
+
+| Command | Description |
+|---|---|
+| `doctor` | Checks Python, datasets, model checkpoints, and web build |
+| `start` / `gui` / `demo` | Launches the local FastAPI + built UI server |
+| `blackout --scenario <ID>` | Runs frozen particle-filter forecasts (`CAL01`, `BLIND01`, `BLIND02`) and writes `.npz`/`.csv` + `manifest.json` |
+| `plan --scenario <ID> --step <n>` | Prints recommended dispatch orders with plain-word reasons |
+| `evaluate` | Prints saved ablation (`A2`/`A3`/`A4`), ignition, and benchmark metrics |
+| `train <model>` | Retrains `ignition_given`, `ignition`, or `spread` |
+| `import <path>` | Profiles a CSV/TSV/JSON/NPY/NPZ scenario dataset |
+| `parse-report "<text>"` | Parses a radio message with the offline rules reader (requires operator confirmation) |
+| `report <run>` | Locates a saved printable HTML handover report |
+
+## Key Features
+
+- **Blackout state estimator (`src/fireline/blackout/`):** Tempered particle filter over batched `FireSim` enforcing `visible_packets(checkpoint)` (`available_step <= checkpoint`), learned per-source false-alarm/miss rates, ESS logging, and `+0 / +30 / +60 min` forecast identities.
+- **Dispatch & routing (`src/fireline/optimisation/`):** Hungarian unit assignment (`B0`, `B2`, `O1`, `O2`, `O3`) respecting capacity/cooldowns plus terrain-aware A* path search avoiding burning cells.
+- **Live PyTorch inference (`src/fireline/models/`):** Calibrated `IgnitionMLP` (with local feature attribution) and `ResidualSpreadUNet` (with MC-dropout uncertainty).
+- **Offline radio report reader (`src/fireline/reports_reader/`):** Deterministic rules parser with mandatory operator confirmation before logging (`POST /reports/parse`, `POST /reports/confirm`).
+- **Build-time Adaption wrapper (`src/fireline/integrations/adaption/`):** SDK integration gated behind `ADAPTION_ENABLED=true` and `ADAPTION_API_KEY`; blocks organiser/blind data uploads.
+- **Interface (`web/`):** `Situation` and `Forecast` maps with grey diagonal unobserved hatching, `Live Predict`, `Response`, `Review`, `What-If`, `Data`, and `Import`.
+
+## Saved Evaluation Summary
+
+- **Ignition on organiser data** (`historical_transitions.csv`, scenario-grouped test `102..119`, `is_synthetic_holdout: false`):
+  - `IgnitionMLP`: **84.03%** acc, **0.8155** AUROC, **0.5248** PR-AUC, **0.1137** Brier
+  - `LogisticRegression`: **84.48%** acc, **0.8184** AUROC | `HistGradientBoosting`: **83.29%** acc, **0.8095** AUROC
+- **Blackout estimator** (`CAL01` held-out checkpoints `54, 66`):
+  - `A4` (learned source trust) beats `A3` (equal trust) and `A2` (physics only) on `active_now` Brier (**0.1119** vs `0.1203` / `0.1538`), `new_30` PR-AUC (**0.0605**), and `new_60` PR-AUC (**0.1048**).
+- **Dispatch benchmark** (`100` paired synthetic seeds):
+  - `B0`: `865.66 ha` | `B2`: `542.12 ha` (`-37.37%` vs `B0`) | `O1`: **`536.78 ha`** (`-37.99%` vs `B0`; `O1 - B2 = -5.34 ha`, 95% CI `[-46.9, +30.0]`, `p = 0.133`)
+
+## Tests
+
+```bash
 uv run pytest
-uv run fireline simulate --strategy greedy_optimised
-uv run fireline evaluate
-uv run fireline train --epochs 6 --episodes 6
-uv run python scripts/serve_dashboard.py
 ```
 
-## Hour-12 twist adaptation
+Full technical details: [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md) | Build plan: [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) | Data audit: [reports/data_audit.md](reports/data_audit.md)
 
-Drop organiser `.npz` / `.npy` / `.csv` files in `data/05_hour12_dropzone/` and run:
+## Known Limitations
 
-```bash
-uv run python scripts/hour12_adapt.py
-```
-
-## Offline Docker deployment
-
-```bash
-docker compose -f docker/docker-compose.yml up --build
-```
-
-## Architecture & constraints
-
-- **PyTorch only** (`FireUNet` with MC-dropout uncertainty; no TensorFlow/Keras/JAX).
-- **Offline-first** NumPy physics engine (`src/fireline/simulation/physics.py`) and local Plotly/Streamlit dashboard (no tiled web basemaps).
-- **Hungarian allocation** (`scipy.optimize.linear_sum_assignment`) excluding cooling-down units.
-- **Dataset-agnostic ingestion** via `DatasetAdapter` (`src/fireline/data/loaders.py`).
-- **Single source of truth scorecard** in `src/fireline/evaluation/metrics.py`.
-
-## Known assumptions & limitations
-
-- Synthetic generator provides procedural Ooty-like terrain/fuel/wind fields until real organiser data is dropped into `data/01_raw/` or `data/05_hour12_dropzone/`.
-- Cellular-automata spread kernel is Rothermel-inspired rather than a full coupled fire-atmosphere CFD solver.
-- Unit travel uses straight-line Euclidean speed with off-road speed proxies; road-network routing is a future extension.
+- `CAL01` is a single labelled Blackout scenario; `BLIND01` and `BLIND02` have no ground truth labels.
+- Spread U-Net and 100-seed dispatch benchmarks use synthetic data (`is_synthetic: true`).
+- Adaption Qwen report-reader training requires `ADAPTION_API_KEY` and explicit approval before running.
+- Decision support only — not validated for live life-safety use.

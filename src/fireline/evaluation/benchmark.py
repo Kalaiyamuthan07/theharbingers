@@ -58,9 +58,12 @@ def run_paired_benchmark(
             "burned_area_ha": bootstrap_ci(b, seed=base_seed),
             "assets_lost": bootstrap_ci(a, seed=base_seed),
             "containment_steps": bootstrap_ci(c, seed=base_seed),
+            "containment_time_min": bootstrap_ci(c * 10.0, seed=base_seed),
             "drops_used": bootstrap_ci(d, seed=base_seed),
             "travel_distance_m": bootstrap_ci(t, seed=base_seed),
+            "travel_distance_km": bootstrap_ci(t / 1000.0, seed=base_seed),
             "contained_rate": round(float(np.mean([e["contained"] for e in eps])), 3),
+            "never_contained_rate": round(float(1.0 - np.mean([e["contained"] for e in eps])), 3),
         }
 
     b0_mean = max(summary["B0"]["burned_area_ha"]["mean"], 1e-6) if "B0" in summary else 1.0
@@ -75,6 +78,8 @@ def run_paired_benchmark(
                 burned_arrays["B0"], burned_arrays[sid]
             )
         if "B2" in burned_arrays and sid != "B2":
+            diff_vs_b2 = burned_arrays[sid] - burned_arrays["B2"]
+            summary[sid]["diff_vs_B2_ha"] = bootstrap_ci(diff_vs_b2, seed=base_seed)
             summary[sid]["wilcoxon_p_vs_B2"] = _paired_wilcoxon(
                 burned_arrays["B2"], burned_arrays[sid]
             )

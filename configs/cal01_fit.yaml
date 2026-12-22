@@ -1,0 +1,58 @@
+cell_states:
+  BURNED: 2
+  BURNING: 1
+  FIREBREAK: 4
+  NONFUEL: 5
+  SUPPRESSED: 3
+  UNBURNED: 0
+grid:
+  cell_size_m: 100.0
+  dt_minutes: 10.0
+  height: 64
+  width: 64
+initial_conditions:
+  default_fuel_model: 2
+  default_fuel_moisture: 0.12
+  default_ignition_col: 24
+  default_ignition_row: 38
+  default_wind_dir_from_deg: 225.0
+  default_wind_speed_mps: 5.0
+physics:
+  base_r0_m_per_min: 8.5
+  default_burn_duration_steps: 24
+  moisture_damping_power: 2.0
+  moisture_extinction_default: 0.3
+  slope_clamp_max: 0.8
+  slope_clamp_min: -0.5
+  slope_coeff: 3.5
+  spotting_enabled: false
+  spotting_max_dist_cells: 4
+  spotting_min_wind_mps: 8.0
+  spotting_prob_scale: 0.002
+  suppression_duration_steps: 6
+  suppression_multiplier: 0.15
+  wind_coeff: 0.18
+  wind_speed_exponent: 1.2
+simulation:
+  default_ensemble_size: 1
+  default_seed: 42
+  max_steps: 72
+terrain:
+  base_elevation_m: 1600.0
+  elevation_range_m: 700.0
+  fractal_octaves: 4
+  fractal_persistence: 0.5
+calibration:
+  scenario_id: CAL01
+  fit_checkpoints:
+  - 18
+  - 30
+  - 42
+  holdout_checkpoints:
+  - 54
+  - 66
+  metrics_on_fit:
+    mean_iou: 0.3777
+    mean_rel_area_err: 0.4362
+    mean_brier: 0.10499
+  note: Fitted strictly on CAL01 steps 18, 30, 42; steps 54, 66 held out.

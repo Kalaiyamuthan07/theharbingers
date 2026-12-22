@@ -479,6 +479,161 @@ def simulate_frames(
     }
 
 
+@app.get("/blackout/scenarios")
+def blackout_scenarios() -> dict[str, Any]:
+    """List Blackout scenarios and available forecast checkpoints."""
+    from fireline.blackout.packets import DEFAULT_RAW_DIR, load_checkpoints
+
+    ck_df = load_checkpoints(DEFAULT_RAW_DIR)
+    out: list[dict[str, Any]] = []
+    for sid, grp in ck_df.groupby("scenario_id"):
+        sid_s = str(sid)
+        cutoffs = sorted(int(c) for c in grp["cutoff_step"].tolist())
+        has_saved = (REPORTS_DIR / "blind" / sid_s / "manifest.json").exists()
+        out.append({"scenario_id": sid_s, "cutoffs": cutoffs, "has_saved_forecasts": has_saved})
+    return {"scenarios": out}
+
+
+@app.get("/blackout/eval")
+def blackout_eval() -> dict[str, Any]:
+    """Return CAL01 variant evaluation (A2/A3/A4) and organiser-data ignition metrics."""
+    cal_p = REPORTS_DIR / "blackout_cal01_eval.json"
+    ign_p = REPORTS_DIR / "ignition_given_metrics.json"
+    bench_p = REPORTS_DIR / "benchmark_100seeds.json"
+    return {
+        "cal01_eval": json.loads(cal_p.read_text(encoding="utf-8")) if cal_p.exists() else {},
+        "ignition_given": json.loads(ign_p.read_text(encoding="utf-8")) if ign_p.exists() else {},
+        "benchmark_100": json.loads(bench_p.read_text(encoding="utf-8")) if bench_p.exists() else {},
+    }
+
+
+@app.get("/blackout/forecast/{scenario_id}/{checkpoint}")
+def blackout_forecast(scenario_id: str, checkpoint: int) -> dict[str, Any]:
+    """Return 64x64 Blackout forecast probabilities, unobserved mask, and source stats."""
+    sid = scenario_id.upper()
+    npz_p = REPORTS_DIR / "blind" / sid / f"{sid}_step{checkpoint:02d}_forecast.npz"
+    cal_eval_p = REPORTS_DIR / "blackout_cal01_eval.json"
+    cal_eval = json.loads(cal_eval_p.read_text(encoding="utf-8")) if cal_eval_p.exists() else {}
+    sources = cal_eval.get("learned_source_reliability", {})
+
+    if npz_p.exists():
+        z = np.load(npz_p)
+        p_act = z["p_active_now"]
+        p_aff = z["p_affected_now"]
+        p_n30 = z["p_new_30"]
+        p_n60 = z["p_new_60"]
+        p_a30 = z["p_affected_30"]
+        p_a60 = z["p_affected_60"]
+        obs = z["observed_count"]
+    elif sid == "CAL01":
+        from fireline.blackout.estimator import run_ensemble_estimator
+        from fireline.blackout.forecast import generate_forecast
+        from fireline.blackout.packets import (
+            DEFAULT_RAW_DIR,
+            load_calibration_truth,
+            load_packet_stream,
+            load_terrain,
+        )
+        from fireline.blackout.reliability import fit_source_reliability
+
+        terr = load_terrain(DEFAULT_RAW_DIR)
+        stream = load_packet_stream("CAL01", DEFAULT_RAW_DIR)
+        truth_all = load_calibration_truth(DEFAULT_RAW_DIR, "CAL01")
+        rel = fit_source_reliability(stream, truth_all, fit_cutoffs=(18, 30, 42))
+        sim = FireSim(load_sim_config("configs/cal01_fit.yaml"), device="cpu")
+        est = run_ensemble_estimator(
+            sim=sim, stream=stream, terrain=terr, checkpoint=checkpoint, n_members=48, source_stats=rel, seed=42
+        )
+        fc = generate_forecast(sim, est, seed=1042)
+        p_act, p_aff = fc.p_active_now, fc.p_affected_now
+        p_n30, p_n60 = fc.p_new_30, fc.p_new_60
+        p_a30, p_a60 = fc.p_affected_30, fc.p_affected_60
+        obs = fc.observed_count
+    else:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Forecast not found for {sid} step {checkpoint}. Run: python fireline.py blackout --scenario {sid}",
+        )
+
+    payload: dict[str, Any] = {
+        "scenario_id": sid,
+        "checkpoint": checkpoint,
+        "p_active_now": np.round(p_act, 3).tolist(),
+        "p_affected_now": np.round(p_aff, 3).tolist(),
+        "p_new_30": np.round(p_n30, 3).tolist(),
+        "p_new_60": np.round(p_n60, 3).tolist(),
+        "p_affected_30": np.round(p_a30, 3).tolist(),
+        "p_affected_60": np.round(p_a60, 3).tolist(),
+        "observed_count": obs.astype(int).tolist(),
+        "sources": sources,
+        "summary": {
+            "expected_active_now_ha": round(float(p_act.sum()), 1),
+            "expected_affected_now_ha": round(float(p_aff.sum()), 1),
+            "expected_new_30_ha": round(float(p_n30.sum()), 1),
+            "expected_new_60_ha": round(float(p_n60.sum()), 1),
+            "unobserved_cells": int((obs == 0).sum()),
+            "observed_cells": int((obs > 0).sum()),
+        },
+        "truth_available": False,
+    }
+    if sid == "CAL01":
+        from fireline.blackout.packets import DEFAULT_RAW_DIR, load_calibration_truth
+
+        truth_all = load_calibration_truth(DEFAULT_RAW_DIR, "CAL01")
+        if checkpoint in truth_all:
+            payload["truth_available"] = True
+            payload["truth_affected_now"] = truth_all[checkpoint]["affected_now"].astype(int).tolist()
+            payload["truth_burning_now"] = truth_all[checkpoint]["burning_now"].astype(int).tolist()
+    return payload
+
+
+class FieldReportParseRequest(BaseModel):
+    text: str
+
+
+class FieldReportConfirmRequest(BaseModel):
+    scenario_id: str = "CAL01"
+    raw_text: str
+    cell_id: str | None = None
+    state: str | None = None
+    source_id: str | None = None
+    direction: str | None = None
+    event_step: int | None = None
+    confidence: float | None = None
+
+
+@app.post("/reports/parse")
+def parse_field_report(req: FieldReportParseRequest) -> dict[str, Any]:
+    """Parse a free-text radio message using the shared offline rules parser."""
+    from fireline.reports_reader import parse_report_rules
+
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Enter a field message before parsing.")
+    return parse_report_rules(req.text).to_dict()
+
+
+@app.post("/reports/confirm")
+def confirm_field_report(req: FieldReportConfirmRequest) -> dict[str, Any]:
+    """Log an operator-confirmed field report (never accepted without confirmation)."""
+    from datetime import datetime, timezone
+
+    if not req.cell_id or not req.state:
+        raise HTTPException(
+            status_code=400,
+            detail="Confirmed report requires both cell_id and state. Fill missing fields first.",
+        )
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = REPORTS_DIR / "confirmed_field_reports.jsonl"
+    entry = {
+        "confirmed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "operator_confirmed": True,
+        **req.model_dump(),
+    }
+    with open(log_path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
+    return {"status": "confirmed", "entry": entry}
+
+
 @app.get("/reports/{report_id}", response_class=HTMLResponse)
 def get_report(report_id: str) -> HTMLResponse:
     candidate = REPORTS_DIR / f"{Path(report_id).name}.html"

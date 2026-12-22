@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { BlackoutWorkbench } from "./pages/BlackoutWorkbench";
 import { ScenarioImport } from "./pages/ScenarioImport";
 
-type TabId = "predict" | "simulate" | "scorecard" | "whatif" | "data" | "import";
+type TabId = "situation" | "forecast" | "predict" | "simulate" | "scorecard" | "whatif" | "data" | "import";
 
 const STRATEGY_LABEL: Record<string, string> = {
   B0: "No Action (B0)",
@@ -1105,13 +1106,15 @@ function DataTab() {
 }
 
 export function App() {
-  const [tab, setTab] = useState<TabId>("predict");
+  const [tab, setTab] = useState<TabId>("situation");
   const tabs: { id: TabId; label: string }[] = [
+    { id: "situation", label: "Situation" },
+    { id: "forecast", label: "Forecast" },
     { id: "predict", label: "Live Predict" },
-    { id: "simulate", label: "Simulate" },
-    { id: "scorecard", label: "Scorecard" },
+    { id: "simulate", label: "Response" },
+    { id: "scorecard", label: "Review" },
     { id: "whatif", label: "What-If" },
-    { id: "data", label: "Data & Drift" },
+    { id: "data", label: "Data" },
     { id: "import", label: "Import" }
   ];
 
@@ -1144,6 +1147,8 @@ export function App() {
       </header>
 
       <main className="main-content">
+        {tab === "situation" && <BlackoutWorkbench mode="situation" />}
+        {tab === "forecast" && <BlackoutWorkbench mode="forecast" />}
         {tab === "predict" && <LivePredictTab />}
         {tab === "simulate" && <SimulateTab />}
         {tab === "scorecard" && <ScorecardTab />}

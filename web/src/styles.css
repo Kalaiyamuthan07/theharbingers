@@ -1,18 +1,18 @@
 /* Fireline — Minimalist, sharp, offline-first light design system (zero external fonts/CDNs) */
 
 :root {
-  --bg: #f8fafc;
+  --bg: #e9ecea;
   --surface: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --ink: #0f172a;
-  --ink-secondary: #334155;
-  --muted: #64748b;
-  --accent: #c2410c;
-  --accent-hover: #9a3412;
-  --accent-soft: #fff7ed;
-  --accent-border: #fed7aa;
+  --surface-subtle: #f1f3f2;
+  --border: #c5ccc9;
+  --border-strong: #a9b2ae;
+  --ink: #17242b;
+  --ink-secondary: #2c3e47;
+  --muted: #52636c;
+  --accent: #1f5f8b;
+  --accent-hover: #17496b;
+  --accent-soft: #eef4f8;
+  --accent-border: #bfd4e2;
   --ok: #047857;
   --ok-soft: #ecfdf5;
   --ok-border: #a7f3d0;
@@ -676,4 +676,49 @@ table.data-table th.num {
   color: var(--ink-secondary);
   background: var(--surface-subtle);
   border: 1px solid var(--border);
+}
+
+/* Section 7 Blackout Workbench layout */
+.blackout-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 260px;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .blackout-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.source-row {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+  font-size: 13px;
+}
+
+.source-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.kv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hatch-swatch {
+  background: repeating-linear-gradient(
+    -45deg,
+    #f7f8f7,
+    #f7f8f7 3px,
+    rgba(23, 36, 43, 0.35) 3px,
+    rgba(23, 36, 43, 0.35) 4px
+  );
 }

@@ -90,6 +90,7 @@ class SimBatchState:
     wind_speed: torch.Tensor       # float32 (m/s)
     wind_dir_from: torch.Tensor    # float32 degrees CW from N (FROM)
     suppression_timer: torch.Tensor  # int64 remaining steps
+    spread_multiplier: torch.Tensor | None = None  # optional per-member [B], [B,1,1], or [B,H,W]
 
 
 class FireSim:
@@ -124,6 +125,11 @@ class FireSim:
         m_ratio = (batch.fuel_moisture / max(self.m_ext, 1e-4)).clamp(0.0, 1.5)
         moisture_damp = (1.0 - m_ratio.pow(self.m_pow)).clamp_min(0.0)
         r0 = self.base_r0 * (0.4 + 0.6 * batch.fuel_density.clamp(0.0, 1.0)) * moisture_damp
+        if batch.spread_multiplier is not None:
+            sm = batch.spread_multiplier.to(device=r0.device, dtype=r0.dtype)
+            if sm.ndim == 1:
+                sm = sm.view(-1, 1, 1)
+            r0 = r0 * sm.clamp_min(0.0)
 
         # Wind vector pointing TOWARDS in grid coords (w_r = +south, w_c = +east)
         to_rad = torch.deg2rad((batch.wind_dir_from + 180.0) % 360.0)
@@ -141,7 +147,7 @@ class FireSim:
 
             ur = dr / dist_mult
             uc = dc / dist_mult
-            cos_theta = (src_wr * ur + src_wc * uc) / src_spd
+            cos_theta = (src_wr * ur + src_wc * uc) / src_spd.clamp_min(1e-4)
             phi_wind = self.wind_coeff * (src_spd.pow(self.wind_exp)) * cos_theta.clamp(-0.5, 1.0)
 
             dist_m = self.cell_size_m * dist_mult
@@ -187,9 +193,31 @@ class FireSim:
                 wind_speed=batch.wind_speed,
                 wind_dir_from=batch.wind_dir_from,
                 suppression_timer=next_supp,
+                spread_multiplier=batch.spread_multiplier,
             ),
             probs,
         )
+
+    def step_batched(
+        self,
+        batch: SimBatchState,
+        generator: torch.Generator,
+        spread_multiplier: torch.Tensor | None = None,
+    ) -> tuple[SimBatchState, torch.Tensor]:
+        """Advance an ``[N, 64, 64]`` ensemble batch with optional per-member multipliers."""
+        if spread_multiplier is not None:
+            batch = SimBatchState(
+                state=batch.state,
+                burn_age=batch.burn_age,
+                elevation=batch.elevation,
+                fuel_density=batch.fuel_density,
+                fuel_moisture=batch.fuel_moisture,
+                wind_speed=batch.wind_speed,
+                wind_dir_from=batch.wind_dir_from,
+                suppression_timer=batch.suppression_timer,
+                spread_multiplier=spread_multiplier,
+            )
+        return self.step(batch, generator)
 
     def random_batch(self, batch_size: int, seed: int) -> SimBatchState:
         """Create a seeded random synthetic batch `[B, 64, 64]` with varied conditions."""

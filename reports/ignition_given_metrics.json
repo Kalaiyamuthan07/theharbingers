@@ -1,0 +1,72 @@
+{
+  "task": "ignition_transition_given_data",
+  "is_synthetic_holdout": false,
+  "data_file": "data/01_raw/core_reference/historical_transitions.csv",
+  "data_sha256": "6d9e1701bd7a789b891dc5e61c5715a72f71d27877876ae40f7bffce459e3744",
+  "rows_raw": 12120,
+  "duplicates_removed": 120,
+  "seed": 42,
+  "split": {
+    "method": "grouped_by_scenario_id",
+    "n_train_scenarios": 84,
+    "n_val_scenarios": 18,
+    "n_test_scenarios": 18,
+    "train_rows": 8422,
+    "val_rows": 1819,
+    "test_rows": 1759,
+    "train_scenario_range": [
+      0,
+      83
+    ],
+    "val_scenario_range": [
+      84,
+      101
+    ],
+    "test_scenario_range": [
+      102,
+      119
+    ],
+    "moisture_impute_median_from_train": 0.275
+  },
+  "features": [
+    "fuel_density",
+    "moisture",
+    "slope_deg",
+    "wind_toward_target_ms",
+    "distance_m"
+  ],
+  "target": "ignited_next_step",
+  "test_metrics": {
+    "logistic_regression": {
+      "accuracy": 0.8448,
+      "f1": 0.4551,
+      "auroc": 0.8184,
+      "pr_auc": 0.5358,
+      "brier": 0.11302,
+      "log_loss": 0.36269,
+      "ece": 0.02262
+    },
+    "hist_gradient_boosting": {
+      "accuracy": 0.8329,
+      "f1": 0.4302,
+      "auroc": 0.8095,
+      "pr_auc": 0.5043,
+      "brier": 0.11753,
+      "log_loss": 0.37535,
+      "ece": 0.02733
+    },
+    "pytorch_ignition_mlp": {
+      "accuracy": 0.8403,
+      "f1": 0.3163,
+      "auroc": 0.8155,
+      "pr_auc": 0.5248,
+      "brier": 0.1137,
+      "log_loss": 0.36499,
+      "ece": 0.0228,
+      "temperature": 1.0109,
+      "threshold": 0.6
+    }
+  },
+  "checkpoint": "reports/ignition_given_mlp.pt",
+  "note": "Test scenarios 102..119 scored once. BLIND01 and BLIND02 were never touched."
+}

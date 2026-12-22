@@ -21,7 +21,8 @@ export default defineConfig({
       "/pareto": backend,
       "/predict": backend,
       "/evaluate": backend,
-      "/robustness": backend
+      "/robustness": backend,
+      "/blackout": backend
     }
   }
 });

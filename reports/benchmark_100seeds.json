@@ -1,172 +1,149 @@
 {
-  "n_seeds": 12,
+  "n_seeds": 100,
   "base_seed": 1000,
   "max_steps": 36,
   "strategies": [
     "B0",
     "B2",
-    "O1",
-    "O2",
-    "O3"
+    "O1"
   ],
   "summary": {
     "B0": {
       "burned_area_ha": {
-        "mean": 862.25,
-        "ci_low": 652.106,
-        "ci_high": 1096.312
+        "mean": 865.66,
+        "ci_low": 787.559,
+        "ci_high": 951.975
       },
       "assets_lost": {
-        "mean": 491.125,
-        "ci_low": 366.808,
-        "ci_high": 627.171
+        "mean": 490.245,
+        "ci_low": 443.647,
+        "ci_high": 541.64
       },
       "containment_steps": {
         "mean": 36.0,
         "ci_low": 36.0,
         "ci_high": 36.0
       },
+      "containment_time_min": {
+        "mean": 360.0,
+        "ci_low": 360.0,
+        "ci_high": 360.0
+      },
       "drops_used": {
         "mean": 0.0,
         "ci_low": 0.0,
         "ci_high": 0.0
       },
       "travel_distance_m": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0
+      },
+      "travel_distance_km": {
         "mean": 0.0,
         "ci_low": 0.0,
         "ci_high": 0.0
       },
       "contained_rate": 0.0,
+      "never_contained_rate": 1.0,
       "reduction_vs_B0_pct": 0.0,
-      "reduction_vs_B2_pct": -35.24,
-      "wilcoxon_p_vs_B2": 0.000488
+      "reduction_vs_B2_pct": -59.68,
+      "diff_vs_B2_ha": {
+        "mean": 323.54,
+        "ci_low": 255.587,
+        "ci_high": 387.467
+      },
+      "wilcoxon_p_vs_B2": 0.0
     },
     "B2": {
       "burned_area_ha": {
-        "mean": 637.583,
-        "ci_low": 360.271,
-        "ci_high": 903.931
+        "mean": 542.12,
+        "ci_low": 455.302,
+        "ci_high": 653.481
       },
       "assets_lost": {
-        "mean": 358.417,
-        "ci_low": 202.413,
-        "ci_high": 518.125
+        "mean": 304.405,
+        "ci_low": 255.861,
+        "ci_high": 368.484
       },
       "containment_steps": {
-        "mean": 33.167,
-        "ci_low": 27.5,
-        "ci_high": 36.0
+        "mean": 25.58,
+        "ci_low": 22.838,
+        "ci_high": 28.742
+      },
+      "containment_time_min": {
+        "mean": 255.8,
+        "ci_low": 228.385,
+        "ci_high": 287.425
       },
       "drops_used": {
-        "mean": 16.417,
-        "ci_low": 12.083,
-        "ci_high": 20.96
+        "mean": 12.27,
+        "ci_low": 10.67,
+        "ci_high": 14.115
       },
       "travel_distance_m": {
-        "mean": 7526.492,
-        "ci_low": 6626.919,
-        "ci_high": 8170.956
+        "mean": 6111.301,
+        "ci_low": 5670.437,
+        "ci_high": 6594.397
       },
-      "contained_rate": 0.083,
-      "reduction_vs_B0_pct": 26.06,
+      "travel_distance_km": {
+        "mean": 6.111,
+        "ci_low": 5.67,
+        "ci_high": 6.594
+      },
+      "contained_rate": 0.32,
+      "never_contained_rate": 0.68,
+      "reduction_vs_B0_pct": 37.37,
       "reduction_vs_B2_pct": 0.0,
-      "wilcoxon_p_vs_B0": 0.000488
+      "wilcoxon_p_vs_B0": 0.0
     },
     "O1": {
       "burned_area_ha": {
-        "mean": 578.083,
-        "ci_low": 298.354,
-        "ci_high": 848.704
+        "mean": 536.78,
+        "ci_low": 456.503,
+        "ci_high": 628.863
       },
       "assets_lost": {
-        "mean": 331.458,
-        "ci_low": 166.957,
-        "ci_high": 487.058
+        "mean": 300.17,
+        "ci_low": 252.135,
+        "ci_high": 352.028
       },
       "containment_steps": {
-        "mean": 32.333,
-        "ci_low": 25.413,
-        "ci_high": 35.833
+        "mean": 29.38,
+        "ci_low": 26.764,
+        "ci_high": 31.801
+      },
+      "containment_time_min": {
+        "mean": 293.8,
+        "ci_low": 267.642,
+        "ci_high": 318.01
       },
       "drops_used": {
-        "mean": 13.75,
-        "ci_low": 10.123,
-        "ci_high": 16.671
+        "mean": 12.48,
+        "ci_low": 10.944,
+        "ci_high": 14.01
       },
       "travel_distance_m": {
-        "mean": 7300.0,
-        "ci_low": 6282.5,
-        "ci_high": 8146.042
+        "mean": 6545.0,
+        "ci_low": 6074.5,
+        "ci_high": 6978.1
       },
-      "contained_rate": 0.25,
-      "reduction_vs_B0_pct": 32.96,
-      "reduction_vs_B2_pct": 9.33,
-      "wilcoxon_p_vs_B0": 0.000488,
-      "wilcoxon_p_vs_B2": 0.123047
-    },
-    "O2": {
-      "burned_area_ha": {
-        "mean": 601.25,
-        "ci_low": 317.004,
-        "ci_high": 874.202
+      "travel_distance_km": {
+        "mean": 6.545,
+        "ci_low": 6.075,
+        "ci_high": 6.978
       },
-      "assets_lost": {
-        "mean": 342.583,
-        "ci_low": 176.492,
-        "ci_high": 499.304
+      "contained_rate": 0.22,
+      "never_contained_rate": 0.78,
+      "reduction_vs_B0_pct": 37.99,
+      "reduction_vs_B2_pct": 0.99,
+      "wilcoxon_p_vs_B0": 0.0,
+      "diff_vs_B2_ha": {
+        "mean": -5.34,
+        "ci_low": -46.913,
+        "ci_high": 30.006
       },
-      "containment_steps": {
-        "mean": 33.0,
-        "ci_low": 26.833,
-        "ci_high": 36.0
-      },
-      "drops_used": {
-        "mean": 12.75,
-        "ci_low": 9.667,
-        "ci_high": 15.667
-      },
-      "travel_distance_m": {
-        "mean": 7225.0,
-        "ci_low": 6166.667,
-        "ci_high": 8100.417
-      },
-      "contained_rate": 0.167,
-      "reduction_vs_B0_pct": 30.27,
-      "reduction_vs_B2_pct": 5.7,
-      "wilcoxon_p_vs_B0": 0.000488,
-      "wilcoxon_p_vs_B2": 0.464844
-    },
-    "O3": {
-      "burned_area_ha": {
-        "mean": 597.0,
-        "ci_low": 316.367,
-        "ci_high": 866.825
-      },
-      "assets_lost": {
-        "mean": 339.917,
-        "ci_low": 175.845,
-        "ci_high": 495.74
-      },
-      "containment_steps": {
-        "mean": 33.0,
-        "ci_low": 26.833,
-        "ci_high": 36.0
-      },
-      "drops_used": {
-        "mean": 12.5,
-        "ci_low": 9.452,
-        "ci_high": 15.377
-      },
-      "travel_distance_m": {
-        "mean": 10226.625,
-        "ci_low": 8606.959,
-        "ci_high": 11345.186
-      },
-      "contained_rate": 0.167,
-      "reduction_vs_B0_pct": 30.76,
-      "reduction_vs_B2_pct": 6.37,
-      "wilcoxon_p_vs_B0": 0.000488,
-      "wilcoxon_p_vs_B2": 0.365234
+      "wilcoxon_p_vs_B2": 0.133463
     }
   }
 }
