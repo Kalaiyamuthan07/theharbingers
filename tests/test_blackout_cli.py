@@ -51,3 +51,19 @@ def test_blackout_cli_writes_forecasts_and_manifest(tmp_path: Path) -> None:
         assert key in npz
         assert npz[key].shape == (64, 64)
     assert (scen_dir / "CAL01_step18_forecast.csv").exists()
+
+
+def test_blackout_geojson_export_endpoint() -> None:
+    from fastapi.testclient import TestClient
+
+    from fireline.api.app import app
+
+    client = TestClient(app)
+    res = client.get("/blackout/export/BLIND01/42/geojson?min_prob=0.5")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["type"] == "FeatureCollection"
+    assert len(body["features"]) > 0
+    feat = body["features"][0]
+    assert feat["geometry"]["type"] == "Polygon"
+    assert "cell_id" in feat["properties"]

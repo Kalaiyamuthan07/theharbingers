@@ -132,6 +132,7 @@ def run_ensemble_estimator(
     source_stats: dict[str, SourceStats] | None = None,
     use_observations: bool = True,
     temper: float = 0.08,
+    neg_weight: float = 0.25,
     thermal_threshold: float = 0.5,
     seed: int = 42,
     variant: str = "A4",
@@ -217,8 +218,10 @@ def run_ensemble_estimator(
                         torch.full_like(log_lik, float(np.log(miss))),
                         torch.full_like(log_lik, float(np.log(1.0 - fa))),
                     )
-                # Tempered likelihood prevents single-particle weight collapse on 4,096 cells
-                log_lik = log_lik + temper * max(0.25, p.quality_hint) * ll
+                # Tempered likelihood prevents single-particle weight collapse on 4,096 cells;
+                # neg_weight counterbalances the ~9:1 negative-to-positive thermal observation ratio.
+                obs_w = 1.0 if obs_pos else float(neg_weight)
+                log_lik = log_lik + temper * obs_w * max(0.25, p.quality_hint) * ll
 
             log_w = log_w + log_lik
             log_w = log_w - torch.logsumexp(log_w, dim=0)

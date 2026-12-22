@@ -634,6 +634,46 @@ def confirm_field_report(req: FieldReportConfirmRequest) -> dict[str, Any]:
     return {"status": "confirmed", "entry": entry}
 
 
+@app.get("/blackout/export/{scenario_id}/{checkpoint}/geojson")
+def blackout_export_geojson(scenario_id: str, checkpoint: int, min_prob: float = 0.25) -> dict[str, Any]:
+    """Export Blackout forecast cells above ``min_prob`` as a local GeoJSON FeatureCollection."""
+    fc = blackout_forecast(scenario_id, checkpoint)
+    features: list[dict[str, Any]] = []
+    p_aff = fc["p_affected_now"]
+    p_n60 = fc["p_new_60"]
+    obs = fc["observed_count"]
+    for r in range(64):
+        for c in range(64):
+            pa = float(p_aff[r][c])
+            pn = float(p_n60[r][c])
+            if pa < min_prob and pn < min_prob:
+                continue
+            x0, y0 = c * 100.0, r * 100.0
+            x1, y1 = x0 + 100.0, y0 + 100.0
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]],
+                    },
+                    "properties": {
+                        "cell_id": f"C{r * 64 + c:04d}",
+                        "scenario_id": fc["scenario_id"],
+                        "checkpoint": checkpoint,
+                        "p_affected_now": pa,
+                        "p_new_60": pn,
+                        "observed_count": int(obs[r][c]),
+                    },
+                }
+            )
+    return {
+        "type": "FeatureCollection",
+        "properties": {"scenario_id": fc["scenario_id"], "checkpoint": checkpoint, "units": "local_meters_100m_grid"},
+        "features": features,
+    }
+
+
 @app.get("/reports/{report_id}", response_class=HTMLResponse)
 def get_report(report_id: str) -> HTMLResponse:
     candidate = REPORTS_DIR / f"{Path(report_id).name}.html"

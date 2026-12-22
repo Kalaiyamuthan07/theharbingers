@@ -268,6 +268,14 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
                 >
                   {approved ? "Plan approved for checkpoint" : "Approve dispatch plan"}
                 </button>
+                <a
+                  className="btn"
+                  style={{ width: "100%", marginTop: 6, textDecoration: "none" }}
+                  href={`/blackout/export/${scenario}/${checkpoint}/geojson`}
+                  download={`${scenario}_step${checkpoint}_forecast.geojson`}
+                >
+                  Export GeoJSON
+                </a>
               </div>
 
               <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, marginTop: 4 }}>
