@@ -18,8 +18,8 @@ initial_conditions:
   default_wind_dir_from_deg: 225.0
   default_wind_speed_mps: 5.0
 physics:
-  base_r0_m_per_min: 8.5
-  default_burn_duration_steps: 24
+  base_r0_m_per_min: 7.0
+  default_burn_duration_steps: 6
   moisture_damping_power: 2.0
   moisture_extinction_default: 0.3
   slope_clamp_max: 0.8
@@ -48,11 +48,12 @@ calibration:
   - 18
   - 30
   - 42
-  holdout_checkpoints:
+  dev_checkpoints:
   - 54
   - 66
+  objective: active_brier + affected_brier on fit cutoffs only
   metrics_on_fit:
-    mean_iou: 0.3777
-    mean_rel_area_err: 0.4362
-    mean_brier: 0.10499
-  note: Fitted strictly on CAL01 steps 18, 30, 42; steps 54, 66 held out.
+    active_brier: 0.0544
+    affected_brier: 0.0929
+    affected_iou: 0.4022
+  note: Re-fitted after Task 1 local-neighborhood recovery fix.

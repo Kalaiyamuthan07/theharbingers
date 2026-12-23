@@ -36,12 +36,20 @@ def _normalize_tensor(x: np.ndarray) -> np.ndarray:
 class SyntheticSpreadDataset(Dataset):
     """Generates (input_tensor_t, target_fire_mask_t+1) pairs from the offline physics engine."""
 
-    def __init__(self, scenario_cfg: dict[str, Any], n_episodes: int = 8, steps_per_ep: int = 20, base_seed: int = 100) -> None:
+    def __init__(
+        self,
+        scenario_cfg: dict[str, Any],
+        n_episodes: int = 8,
+        steps_per_ep: int = 20,
+        base_seed: int = 100,
+    ) -> None:
         self.samples: list[tuple[np.ndarray, np.ndarray]] = []
         for ep in range(n_episodes):
             seed = base_seed + ep
             landscape = generate_scenario(scenario_cfg=scenario_cfg, seed=seed)
-            res = run_simulation(landscape, scenario_cfg, strategy="baseline", steps=steps_per_ep, seed=seed)
+            res = run_simulation(
+                landscape, scenario_cfg, strategy="baseline", steps=steps_per_ep, seed=seed
+            )
             for t in range(len(res.prob_history)):
                 wu, wv = res.wind_history[t]
                 prior = (res.grid_history[t] == BURNING).astype(np.float32)
@@ -95,7 +103,9 @@ def train_model(
     np.random.seed(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    ds = SyntheticSpreadDataset(scenario_cfg, n_episodes=n_episodes, steps_per_ep=steps_per_ep, base_seed=seed)
+    ds = SyntheticSpreadDataset(
+        scenario_cfg, n_episodes=n_episodes, steps_per_ep=steps_per_ep, base_seed=seed
+    )
     split = max(1, int(0.8 * len(ds)))
     train_ds, val_ds = torch.utils.data.random_split(ds, [split, len(ds) - split])
 

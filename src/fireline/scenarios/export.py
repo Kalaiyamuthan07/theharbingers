@@ -57,10 +57,10 @@ def _build_html_report(data: dict[str, Any]) -> str:
   <p><span class="badge">OFFLINE OK</span> &nbsp; Generated: {ts}</p>
   <div class="card">
     <h2>Prediction &amp; Drift Summary</h2>
-    <p>Expected +6h burned area: <b>{pred.get('expected_burned_ha_6h', 0):.1f} ha</b>
-       (P10–P90: {pred.get('p10_burned_ha_6h', 0):.1f}–{pred.get('p90_burned_ha_6h', 0):.1f} ha)
-       &nbsp;|&nbsp; Drift status: <b>{html.escape(str(drift.get('overall_status', 'n/a')))}</b>
-       (max PSI={drift.get('max_psi', 0)})</p>
+    <p>Expected +6h burned area: <b>{pred.get("expected_burned_ha_6h", 0):.1f} ha</b>
+       (P10–P90: {pred.get("p10_burned_ha_6h", 0):.1f}–{pred.get("p90_burned_ha_6h", 0):.1f} ha)
+       &nbsp;|&nbsp; Drift status: <b>{html.escape(str(drift.get("overall_status", "n/a")))}</b>
+       (max PSI={drift.get("max_psi", 0)})</p>
   </div>
   <h2>Paired Strategy Comparison</h2>
   <table>

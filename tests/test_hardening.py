@@ -1,0 +1,46 @@
+"""Task 11 tests: CORS restriction, /mission/run path guard, and docker-compose hygiene."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+from fastapi.testclient import TestClient
+
+from fireline.api.app import ALLOWED_ORIGINS, app
+
+client = TestClient(app)
+
+
+def test_cors_disallows_wildcard_and_untrusted_origin() -> None:
+    assert "*" not in ALLOWED_ORIGINS
+    res = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert res.status_code == 200
+    assert res.headers.get("access-control-allow-origin") != "*"
+    assert res.headers.get("access-control-allow-origin") != "https://evil.example"
+
+    ok = client.get("/health", headers={"Origin": "http://127.0.0.1:8000"})
+    assert ok.headers.get("access-control-allow-origin") == "http://127.0.0.1:8000"
+
+
+def test_mission_run_rejects_paths_outside_data_dir() -> None:
+    for bad_path in ("../README.md", "pyproject.toml", "/etc/passwd"):
+        res = client.post(
+            "/mission/run",
+            json={
+                "source_file": bad_path,
+                "mission_id": "traversal_check",
+                "n_ensemble": 1,
+                "n_seeds": 1,
+                "max_steps": 6,
+            },
+        )
+        assert res.status_code == 400, f"Expected 400 for {bad_path}, got {res.status_code}"
+
+
+def test_docker_compose_does_not_combine_ports_with_network_mode_none() -> None:
+    cfg = yaml.safe_load(Path("docker-compose.yml").read_text(encoding="utf-8"))
+    api = cfg["services"]["api"]
+    if "ports" in api:
+        assert api.get("network_mode") != "none"
+    assert cfg["networks"]["fireline_offline"]["internal"] is True

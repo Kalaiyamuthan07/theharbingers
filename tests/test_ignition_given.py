@@ -5,9 +5,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 import torch
 
+_HAS_GIVEN_ARTIFACTS = (
+    Path("reports/ignition_given_metrics.json").exists()
+    and Path("reports/ignition_given_mlp.pt").exists()
+)
 
+
+@pytest.mark.skipif(
+    not _HAS_GIVEN_ARTIFACTS,
+    reason="Local organiser ignition artifacts not present",
+)
 def test_ignition_given_metrics_and_checkpoint() -> None:
     metrics_p = Path("reports/ignition_given_metrics.json")
     ckpt_p = Path("reports/ignition_given_mlp.pt")

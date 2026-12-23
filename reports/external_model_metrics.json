@@ -1,0 +1,78 @@
+{
+  "seed": 42,
+  "algerian_ignition_mlp": {
+    "dataset": "data/external/archive_4/Algerian_forest_fires_dataset.csv",
+    "data_sha256": "8b7a56c6cbd1fdabc36796b35171d5b6c4b521d030d1045af68a413cfe874078",
+    "is_synthetic": false,
+    "n_rows_clean": 243,
+    "n_fire": 137,
+    "n_not_fire": 106,
+    "features": [
+      "Temperature",
+      "RH",
+      "Ws",
+      "Rain",
+      "FFMC",
+      "DMC",
+      "DC",
+      "ISI",
+      "BUI",
+      "FWI"
+    ],
+    "cv_method": "5-fold stratified (out-of-fold)",
+    "fold_accuracies": [
+      0.98,
+      0.9592,
+      0.9167,
+      0.9583,
+      0.9583
+    ],
+    "oof_metrics": {
+      "accuracy": 0.9547,
+      "precision": 0.9565,
+      "recall": 0.9635,
+      "f1": 0.96,
+      "auroc": 0.9936,
+      "brier": 0.04206,
+      "tp": 132,
+      "tn": 100,
+      "fp": 6,
+      "fn": 5
+    },
+    "checkpoint": "reports/ignition_algerian_mlp.pt"
+  },
+  "covertype_fuel_mlp": {
+    "dataset": "data/external/covertype/covtype.data.gz",
+    "is_synthetic": false,
+    "rows_total_in_file": 581012,
+    "rows_sampled": 50000,
+    "train_rows": 40000,
+    "test_rows": 10000,
+    "epochs": 18,
+    "test_accuracy": 0.8145,
+    "checkpoint": "reports/fuel_cover_mlp.pt"
+  },
+  "regional_context": {
+    "portugal_forest_fires": {
+      "file": "data/external/forest_fires/forestfires.csv",
+      "rows": 517,
+      "pct_area_gt_0": 0.5222,
+      "mean_area_ha": 12.85,
+      "max_area_ha": 1090.84
+    },
+    "india_states_fires": {
+      "file": "data/external/archive_6/datafile.csv",
+      "states_count": 35,
+      "total_2010_2011": 13898
+    },
+    "brazil_amazon_fires": {
+      "file": "data/external/archive_2/amazon.csv",
+      "rows": 6454,
+      "year_range": [
+        1998,
+        2017
+      ],
+      "total_reported_number": 698924.1
+    }
+  }
+}

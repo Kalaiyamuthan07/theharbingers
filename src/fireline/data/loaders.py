@@ -20,7 +20,9 @@ class DatasetAdapter(ABC):
     name: str = "base"
 
     @abstractmethod
-    def load(self, source: str | Path | None = None, contract: GridContract | None = None) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
+    def load(
+        self, source: str | Path | None = None, contract: GridContract | None = None
+    ) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
         """Return (schema_dict, quality_report)."""
 
 
@@ -29,7 +31,9 @@ class SyntheticScenarioAdapter(DatasetAdapter):
 
     name = "synthetic"
 
-    def load(self, source: str | Path | None = None, contract: GridContract | None = None) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
+    def load(
+        self, source: str | Path | None = None, contract: GridContract | None = None
+    ) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
         cfg = load_scenario(source) if source else None
         landscape = generate_scenario(scenario_cfg=cfg, contract=contract)
         return align_to_schema(landscape.as_tensor_dict(), contract=landscape.contract)
@@ -53,7 +57,13 @@ class GenericTabularOrNumpyAdapter(DatasetAdapter):
         "fuel_moisture": ("fuel_moisture", "moisture", "humidity", "fuel_humidity"),
         "wind_u_mps": ("wind_u_mps", "wind_u", "u_wind", "u10"),
         "wind_v_mps": ("wind_v_mps", "wind_v", "v_wind", "v10"),
-        "prior_fire_mask": ("prior_fire_mask", "fire_mask", "prev_fire_mask", "active_fire", "fire"),
+        "prior_fire_mask": (
+            "prior_fire_mask",
+            "fire_mask",
+            "prev_fire_mask",
+            "active_fire",
+            "fire",
+        ),
         "ignition_risk": ("ignition_risk", "risk", "ignition_prob"),
     }
 
@@ -64,7 +74,9 @@ class GenericTabularOrNumpyAdapter(DatasetAdapter):
                 return canon
         return None
 
-    def load(self, source: str | Path | None = None, contract: GridContract | None = None) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
+    def load(
+        self, source: str | Path | None = None, contract: GridContract | None = None
+    ) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
         contract = contract or GridContract()
         if source is None:
             raise ValueError("GenericTabularOrNumpyAdapter requires a file path.")

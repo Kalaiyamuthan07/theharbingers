@@ -31,10 +31,10 @@ def _make_fire_figure(
 ) -> go.Figure:
     """Render a 64x64 grid state overlaid on local elevation contours."""
     colorscale = [
-        [0.0, "#1e3a2f"],   # 0 unburned
+        [0.0, "#1e3a2f"],  # 0 unburned
         [0.33, "#f97316"],  # 1 burning
         [0.66, "#374151"],  # 2 burned
-        [1.0, "#38bdf8"],   # 3 contained
+        [1.0, "#38bdf8"],  # 3 contained
     ]
     fig = go.Figure()
     fig.add_trace(
@@ -119,7 +119,9 @@ def main() -> None:
     with st.sidebar:
         st.header("Scenario Controls")
         seed = st.number_input("Seed", min_value=0, max_value=9999, value=42, step=1)
-        steps = st.slider("Simulation Steps (10 min each)", min_value=20, max_value=72, value=60, step=4)
+        steps = st.slider(
+            "Simulation Steps (10 min each)", min_value=20, max_value=72, value=60, step=4
+        )
         show_risk = st.checkbox("Show PyTorch Risk & Uncertainty Panel", value=True)
         run_btn = st.button("Re-run", type="primary")
         if run_btn:
@@ -127,7 +129,9 @@ def main() -> None:
 
     landscape, base_res, opt_res, scorecard = _run_cached(int(seed), int(steps))
     max_t = max(len(base_res.grid_history), len(opt_res.grid_history)) - 1
-    t = st.slider("Replay Step (10-min intervals)", min_value=0, max_value=max_t, value=min(24, max_t))
+    t = st.slider(
+        "Replay Step (10-min intervals)", min_value=0, max_value=max_t, value=min(24, max_t)
+    )
     t_b = min(t, len(base_res.grid_history) - 1)
     t_o = min(t, len(opt_res.grid_history) - 1)
 
@@ -150,7 +154,10 @@ def main() -> None:
     )
     c4.metric(
         "Water / Travel (km)",
-        f"{scorecard['optimised']['total_water_consumed']} / {scorecard['optimised']['total_unit_distance_km']}",
+        (
+            f"{scorecard['optimised']['total_water_consumed']} / "
+            f"{scorecard['optimised']['total_unit_distance_km']}"
+        ),
     )
 
     # Split-screen replay
@@ -178,9 +185,26 @@ def main() -> None:
 
     # Burned area progression chart
     curve_fig = go.Figure()
-    curve_fig.add_trace(go.Scatter(y=base_res.cumulative_burned_curve, name="Baseline (ha)", line=dict(color="#ef4444", width=2.5)))
-    curve_fig.add_trace(go.Scatter(y=opt_res.cumulative_burned_curve, name="Optimised (ha)", line=dict(color="#22c55e", width=2.5)))
-    curve_fig.update_layout(title="Cumulative Burned Area Progression (ha)", xaxis_title="Step (10 min)", yaxis_title="Area (ha)", height=300)
+    curve_fig.add_trace(
+        go.Scatter(
+            y=base_res.cumulative_burned_curve,
+            name="Baseline (ha)",
+            line=dict(color="#ef4444", width=2.5),
+        )
+    )
+    curve_fig.add_trace(
+        go.Scatter(
+            y=opt_res.cumulative_burned_curve,
+            name="Optimised (ha)",
+            line=dict(color="#22c55e", width=2.5),
+        )
+    )
+    curve_fig.update_layout(
+        title="Cumulative Burned Area Progression (ha)",
+        xaxis_title="Step (10 min)",
+        yaxis_title="Area (ha)",
+        height=300,
+    )
     st.plotly_chart(curve_fig, use_container_width=True)
 
     # Optional PyTorch MC-dropout risk + uncertainty
@@ -188,14 +212,33 @@ def main() -> None:
         ckpt = Path("data/04_predictions/fire_unet.pt")
         st.subheader("PyTorch FireUNet — Spread Probability & Uncertainty (MC-Dropout)")
         if ckpt.exists():
-            mean_p, std_p = predict_spread_with_uncertainty(landscape.as_tensor_dict(), checkpoint_path=ckpt, mc_samples=6)
+            mean_p, std_p = predict_spread_with_uncertainty(
+                landscape.as_tensor_dict(), checkpoint_path=ckpt, mc_samples=6
+            )
             r1, r2 = st.columns(2)
             with r1:
-                st.plotly_chart(go.Figure(go.Heatmap(z=mean_p, colorscale="Hot")).update_layout(title="Predicted Ignition Probability", height=320, yaxis=dict(autorange="reversed")), use_container_width=True)
+                st.plotly_chart(
+                    go.Figure(go.Heatmap(z=mean_p, colorscale="Hot")).update_layout(
+                        title="Predicted Ignition Probability",
+                        height=320,
+                        yaxis=dict(autorange="reversed"),
+                    ),
+                    use_container_width=True,
+                )
             with r2:
-                st.plotly_chart(go.Figure(go.Heatmap(z=std_p, colorscale="Viridis")).update_layout(title="Epistemic Uncertainty (σ)", height=320, yaxis=dict(autorange="reversed")), use_container_width=True)
+                st.plotly_chart(
+                    go.Figure(go.Heatmap(z=std_p, colorscale="Viridis")).update_layout(
+                        title="Epistemic Uncertainty (σ)",
+                        height=320,
+                        yaxis=dict(autorange="reversed"),
+                    ),
+                    use_container_width=True,
+                )
         else:
-            st.info("No trained checkpoint found at `data/04_predictions/fire_unet.pt`. Run `fireline train` to populate.")
+            st.info(
+                "No trained checkpoint found at `data/04_predictions/fire_unet.pt`. "
+                "Run `fireline train` to populate."
+            )
 
     # Mission log + scorecard JSON
     col_log, col_sc = st.columns(2)

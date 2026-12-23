@@ -325,9 +325,11 @@ def load_terrain(raw_dir: str | Path = DEFAULT_RAW_DIR) -> dict[str, Any]:
     # Mask -999 sentinel in fuel_density and impute missing with land_cover median
     fd = df["fuel_density"].astype(float).replace(SENTINEL_VALUE, np.nan)
     n_fd_sentinel = int(df["fuel_density"].astype(float).eq(SENTINEL_VALUE).sum())
-    df["fuel_density_clean"] = fd.fillna(df.groupby("land_cover")["fuel_density"].transform(
-        lambda s: s.replace(SENTINEL_VALUE, np.nan).median()
-    )).fillna(0.0)
+    df["fuel_density_clean"] = fd.fillna(
+        df.groupby("land_cover")["fuel_density"].transform(
+            lambda s: s.replace(SENTINEL_VALUE, np.nan).median()
+        )
+    ).fillna(0.0)
 
     fm = df["fuel_moisture"].astype(float)
     n_fm_null = int(fm.isna().sum())
@@ -414,9 +416,7 @@ def load_weather_packets(
     return packets, n_dups
 
 
-def load_packet_stream(
-    scenario_id: str, raw_dir: str | Path = DEFAULT_RAW_DIR
-) -> PacketStream:
+def load_packet_stream(scenario_id: str, raw_dir: str | Path = DEFAULT_RAW_DIR) -> PacketStream:
     """Load the full cleaned ``PacketStream`` for a scenario."""
     tp, t_dups = load_thermal_packets(raw_dir=raw_dir, scenario_id=scenario_id)
     wp, w_dups = load_weather_packets(raw_dir=raw_dir, scenario_id=scenario_id)

@@ -1,0 +1,115 @@
+{
+  "is_synthetic_ignition": true,
+  "uses_organiser_resources_terrain_weather": true,
+  "n_seeds": 10,
+  "base_seed": 2000,
+  "max_steps": 18,
+  "strategies": [
+    "B0",
+    "B2",
+    "O1",
+    "O2",
+    "O3"
+  ],
+  "weather_used": {
+    "hour": 3,
+    "wind_speed_mps": 7.966,
+    "wind_from_deg": 76.02
+  },
+  "summary": {
+    "B0": {
+      "burned_area_ha": {
+        "mean": 127.1,
+        "ci_low": 113.538,
+        "ci_high": 141.505
+      },
+      "drops_used": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0
+      },
+      "contained_rate": 0.0,
+      "reduction_vs_B0_pct": 0.0,
+      "diff_vs_B2_ha": {
+        "mean": 127.1,
+        "ci_low": 113.538,
+        "ci_high": 141.505
+      },
+      "wilcoxon_p_vs_B2": 0.001953
+    },
+    "B2": {
+      "burned_area_ha": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0
+      },
+      "drops_used": {
+        "mean": 6.0,
+        "ci_low": 6.0,
+        "ci_high": 6.0
+      },
+      "contained_rate": 1.0,
+      "reduction_vs_B0_pct": 100.0
+    },
+    "O1": {
+      "burned_area_ha": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0
+      },
+      "drops_used": {
+        "mean": 7.7,
+        "ci_low": 6.5,
+        "ci_high": 9.0
+      },
+      "contained_rate": 1.0,
+      "reduction_vs_B0_pct": 100.0,
+      "diff_vs_B2_ha": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0
+      },
+      "wilcoxon_p_vs_B2": 1.0
+    },
+    "O2": {
+      "burned_area_ha": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0
+      },
+      "drops_used": {
+        "mean": 7.7,
+        "ci_low": 6.5,
+        "ci_high": 9.0
+      },
+      "contained_rate": 1.0,
+      "reduction_vs_B0_pct": 100.0,
+      "diff_vs_B2_ha": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0
+      },
+      "wilcoxon_p_vs_B2": 1.0
+    },
+    "O3": {
+      "burned_area_ha": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0
+      },
+      "drops_used": {
+        "mean": 7.7,
+        "ci_low": 6.5,
+        "ci_high": 9.0
+      },
+      "contained_rate": 1.0,
+      "reduction_vs_B0_pct": 100.0,
+      "diff_vs_B2_ha": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0
+      },
+      "wilcoxon_p_vs_B2": 1.0
+    }
+  }
+}

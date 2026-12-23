@@ -26,7 +26,9 @@ class _ConvBlock(nn.Module):
 class FireUNet(nn.Module):
     """Lightweight U-Net predicting next-step ignition probability logits over (B, 8, 64, 64)."""
 
-    def __init__(self, in_channels: int = 8, base_channels: int = 16, dropout: float = 0.15) -> None:
+    def __init__(
+        self, in_channels: int = 8, base_channels: int = 16, dropout: float = 0.15
+    ) -> None:
         super().__init__()
         c = base_channels
         self.enc1 = _ConvBlock(in_channels, c, dropout=dropout)

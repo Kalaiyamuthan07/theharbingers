@@ -30,8 +30,8 @@ class PhysicsParams:
     """Parameters governing the Rothermel-inspired CA spread kernel."""
 
     base_ignition_prob: float = 0.24
-    wind_coeff: float = 0.20          # exponential alignment boost per m/s
-    slope_coeff: float = 2.6          # exponential slope boost
+    wind_coeff: float = 0.20  # exponential alignment boost per m/s
+    slope_coeff: float = 2.6  # exponential slope boost
     max_single_prob: float = 0.96
     cell_size_m: float = 100.0
     default_burn_duration: int = 10
@@ -119,7 +119,9 @@ def compute_spread_probabilities(
         src_spd = _shift_2d(w_speed, dr, dc, fill=0.0)
         cos_theta = (src_wr * ur + src_wc * uc) / np.maximum(src_spd, 1e-4)
         cos_theta = np.where(src_spd > 1e-4, cos_theta, 0.0)
-        wind_factor = np.exp(np.clip(p.wind_coeff * src_spd * np.maximum(cos_theta, -0.5), -1.5, 2.2))
+        wind_factor = np.exp(
+            np.clip(p.wind_coeff * src_spd * np.maximum(cos_theta, -0.5), -1.5, 2.2)
+        )
 
         # Slope factor: positive when propagating upslope (elev_target > elev_source)
         dist_m = p.cell_size_m * dist_mult

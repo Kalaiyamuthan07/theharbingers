@@ -1,0 +1,244 @@
+{
+  "scenario_id": "CAL01",
+  "fit_checkpoints": [
+    18,
+    30,
+    42
+  ],
+  "eval_checkpoints": [
+    54,
+    66
+  ],
+  "seeds": [
+    42,
+    1,
+    2,
+    3,
+    4
+  ],
+  "n_members": 64,
+  "prob_floor": 0.01,
+  "neg_weight": 0.25,
+  "sim_config": "configs/cal01_fit.yaml",
+  "learned_source_reliability": {
+    "DRONE_A": {
+      "source_id": "DRONE_A",
+      "false_alarm_rate": 0.125,
+      "miss_rate": 0.1,
+      "n_obs": 62,
+      "flagged_count": 5
+    },
+    "DRONE_B": {
+      "source_id": "DRONE_B",
+      "false_alarm_rate": 0.2321,
+      "miss_rate": 0.125,
+      "n_obs": 60,
+      "flagged_count": 7
+    },
+    "GROUND_A": {
+      "source_id": "GROUND_A",
+      "false_alarm_rate": 0.1224,
+      "miss_rate": 0.1429,
+      "n_obs": 52,
+      "flagged_count": 5
+    },
+    "SAT_A": {
+      "source_id": "SAT_A",
+      "false_alarm_rate": 0.125,
+      "miss_rate": 0.2857,
+      "n_obs": 99,
+      "flagged_count": 6
+    }
+  },
+  "constant_guess": {
+    "active_now": {
+      "brier": 0.0904,
+      "log_loss": 0.33747,
+      "pr_auc": 0.13525,
+      "iou": 0.0
+    },
+    "affected_now": {
+      "brier": 0.44015,
+      "log_loss": 1.18679,
+      "pr_auc": 0.5251,
+      "iou": 0.0
+    },
+    "new_30": {
+      "brier": 0.05436,
+      "log_loss": 0.22517,
+      "pr_auc": 0.11475,
+      "iou": 0.0
+    },
+    "new_60": {
+      "brier": 0.09213,
+      "log_loss": 0.33489,
+      "pr_auc": 0.2186,
+      "iou": 0.0
+    }
+  },
+  "variants": {
+    "A2": {
+      "mean": {
+        "active_now": {
+          "brier": 0.09406,
+          "log_loss": 0.40985,
+          "pr_auc": 0.10539,
+          "iou": 0.0
+        },
+        "affected_now": {
+          "brier": 0.41652,
+          "log_loss": 1.51927,
+          "pr_auc": 0.79523,
+          "iou": 0.17649
+        },
+        "new_30": {
+          "brier": 0.05658,
+          "log_loss": 0.64741,
+          "pr_auc": 0.05938,
+          "iou": 0.0
+        },
+        "new_60": {
+          "brier": 0.09966,
+          "log_loss": 1.06064,
+          "pr_auc": 0.09493,
+          "iou": 0.0
+        }
+      },
+      "std": {
+        "active_now": {
+          "brier": 0.00024,
+          "log_loss": 0.00368,
+          "pr_auc": 0.00341,
+          "iou": 0.0
+        },
+        "affected_now": {
+          "brier": 0.0128,
+          "log_loss": 0.06428,
+          "pr_auc": 0.00424,
+          "iou": 0.0236
+        },
+        "new_30": {
+          "brier": 0.0001,
+          "log_loss": 0.02339,
+          "pr_auc": 0.00369,
+          "iou": 0.0
+        },
+        "new_60": {
+          "brier": 0.00026,
+          "log_loss": 0.04793,
+          "pr_auc": 0.00306,
+          "iou": 0.0
+        }
+      }
+    },
+    "A3": {
+      "mean": {
+        "active_now": {
+          "brier": 0.09831,
+          "log_loss": 0.39927,
+          "pr_auc": 0.12904,
+          "iou": 0.03334
+        },
+        "affected_now": {
+          "brier": 0.24802,
+          "log_loss": 0.9394,
+          "pr_auc": 0.80422,
+          "iou": 0.53784
+        },
+        "new_30": {
+          "brier": 0.05799,
+          "log_loss": 0.55705,
+          "pr_auc": 0.07043,
+          "iou": 0.00198
+        },
+        "new_60": {
+          "brier": 0.1033,
+          "log_loss": 0.86089,
+          "pr_auc": 0.12558,
+          "iou": 0.02103
+        }
+      },
+      "std": {
+        "active_now": {
+          "brier": 0.002,
+          "log_loss": 0.00517,
+          "pr_auc": 0.01698,
+          "iou": 0.03151
+        },
+        "affected_now": {
+          "brier": 0.03791,
+          "log_loss": 0.14102,
+          "pr_auc": 0.01303,
+          "iou": 0.08045
+        },
+        "new_30": {
+          "brier": 0.00081,
+          "log_loss": 0.01601,
+          "pr_auc": 0.01242,
+          "iou": 0.0025
+        },
+        "new_60": {
+          "brier": 0.00217,
+          "log_loss": 0.04004,
+          "pr_auc": 0.0242,
+          "iou": 0.02128
+        }
+      }
+    },
+    "A4": {
+      "mean": {
+        "active_now": {
+          "brier": 0.09768,
+          "log_loss": 0.40554,
+          "pr_auc": 0.11946,
+          "iou": 0.02205
+        },
+        "affected_now": {
+          "brier": 0.27984,
+          "log_loss": 1.05799,
+          "pr_auc": 0.80723,
+          "iou": 0.47183
+        },
+        "new_30": {
+          "brier": 0.05779,
+          "log_loss": 0.57286,
+          "pr_auc": 0.06341,
+          "iou": 0.00041
+        },
+        "new_60": {
+          "brier": 0.10328,
+          "log_loss": 0.90841,
+          "pr_auc": 0.11016,
+          "iou": 0.00733
+        }
+      },
+      "std": {
+        "active_now": {
+          "brier": 0.00316,
+          "log_loss": 0.01546,
+          "pr_auc": 0.01315,
+          "iou": 0.01819
+        },
+        "affected_now": {
+          "brier": 0.04042,
+          "log_loss": 0.15228,
+          "pr_auc": 0.01349,
+          "iou": 0.07956
+        },
+        "new_30": {
+          "brier": 0.00086,
+          "log_loss": 0.0438,
+          "pr_auc": 0.00777,
+          "iou": 0.00082
+        },
+        "new_60": {
+          "brier": 0.00306,
+          "log_loss": 0.10008,
+          "pr_auc": 0.01602,
+          "iou": 0.00485
+        }
+      }
+    }
+  },
+  "note": "CAL01 checkpoints 54 and 66 are treated as development data."
+}

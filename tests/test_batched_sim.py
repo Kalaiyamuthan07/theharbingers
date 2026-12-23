@@ -5,7 +5,14 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from fireline.simulation.engine import BURNED, BURNING, UNBURNED, FireSim, SimBatchState, load_sim_config
+from fireline.simulation.engine import (
+    BURNED,
+    BURNING,
+    UNBURNED,
+    FireSim,
+    SimBatchState,
+    load_sim_config,
+)
 
 
 def test_batched_step_matches_single_run_distribution() -> None:
@@ -30,7 +37,9 @@ def test_batched_step_matches_single_run_distribution() -> None:
     gen_b = torch.Generator(device=sim.device).manual_seed(999)
     for _ in range(steps):
         batched, _ = sim.step_batched(batched, gen_b)
-    batched_area = ((batched.state == BURNING) | (batched.state == BURNED)).sum(dim=(1, 2)).float().numpy()
+    batched_area = (
+        ((batched.state == BURNING) | (batched.state == BURNED)).sum(dim=(1, 2)).float().numpy()
+    )
 
     # 2. Repeated single runs
     single_areas = []
@@ -44,8 +53,12 @@ def test_batched_step_matches_single_run_distribution() -> None:
     single_arr = np.asarray(single_areas, dtype=np.float32)
 
     # Means must match within sampling noise (< 12% relative difference)
-    rel_diff = abs(float(batched_area.mean() - single_arr.mean())) / max(float(single_arr.mean()), 1.0)
-    assert rel_diff < 0.12, f"Batched mean {batched_area.mean():.1f} vs single {single_arr.mean():.1f}"
+    rel_diff = abs(float(batched_area.mean() - single_arr.mean())) / max(
+        float(single_arr.mean()), 1.0
+    )
+    assert rel_diff < 0.12, (
+        f"Batched mean {batched_area.mean():.1f} vs single {single_arr.mean():.1f}"
+    )
 
 
 def test_per_member_spread_multiplier_and_wind_isolation() -> None:

@@ -26,11 +26,11 @@ def _make_fake_organizer_csv(tmp_path: Path) -> Path:
             "obs_time": "2026-12-19 08:00:00",
             "iy": 10,
             "ix": 12,
-            "ELEV_FT": 5249.34,       # ~1600 m
-            "WSPD_KMH": 18.0,         # 5.0 m/s
-            "wind_towards": 45.0,     # mathematical towards -> 225 deg FROM
-            "TEMP_F": 86.0,           # 30.0 C
-            "RH_PCT": 40.0,           # 0.40 fraction
+            "ELEV_FT": 5249.34,  # ~1600 m
+            "WSPD_KMH": 18.0,  # 5.0 m/s
+            "wind_towards": 45.0,  # mathematical towards -> 225 deg FROM
+            "TEMP_F": 86.0,  # 30.0 C
+            "RH_PCT": 40.0,  # 0.40 fraction
             "fuel_class": 2,
             "fuel_kg_m2": 1.4,
             "ndvi": 0.65,
@@ -39,13 +39,13 @@ def _make_fake_organizer_csv(tmp_path: Path) -> Path:
             "obs_time": "2026-12-19 08:10:00",
             "iy": 10,
             "ix": 13,
-            "ELEV_FT": np.nan,        # missing elevation
-            "WSPD_KMH": np.nan,       # missing wind
+            "ELEV_FT": np.nan,  # missing elevation
+            "WSPD_KMH": np.nan,  # missing wind
             "wind_towards": 45.0,
-            "TEMP_F": 89.6,           # 32.0 C
-            "RH_PCT": 35.0,           # 0.35 fraction
+            "TEMP_F": 89.6,  # 32.0 C
+            "RH_PCT": 35.0,  # 0.35 fraction
             "fuel_class": 2,
-            "fuel_kg_m2": np.nan,     # missing fuel load (impute by fuel class)
+            "fuel_kg_m2": np.nan,  # missing fuel load (impute by fuel class)
             "ndvi": 0.70,
         },
         {
@@ -53,10 +53,10 @@ def _make_fake_organizer_csv(tmp_path: Path) -> Path:
             "iy": 10,
             "ix": 13,
             "ELEV_FT": 5300.0,
-            "WSPD_KMH": 21.6,         # 6.0 m/s
+            "WSPD_KMH": 21.6,  # 6.0 m/s
             "wind_towards": 50.0,
             "TEMP_F": 89.6,
-            "RH_PCT": 150.0,          # impossible >100% -> flagged & imputed
+            "RH_PCT": 150.0,  # impossible >100% -> flagged & imputed
             "fuel_class": 2,
             "fuel_kg_m2": 1.6,
             "ndvi": 0.72,
@@ -66,10 +66,10 @@ def _make_fake_organizer_csv(tmp_path: Path) -> Path:
             "iy": 11,
             "ix": 14,
             "ELEV_FT": 5400.0,
-            "WSPD_KMH": 25.2,         # 7.0 m/s
-            "wind_towards": 90.0,     # 270 deg FROM
-            "TEMP_F": 91.4,           # 33.0 C
-            "RH_PCT": 30.0,           # 0.30 fraction
+            "WSPD_KMH": 25.2,  # 7.0 m/s
+            "wind_towards": 90.0,  # 270 deg FROM
+            "TEMP_F": 91.4,  # 33.0 C
+            "RH_PCT": 30.0,  # 0.30 fraction
             "fuel_class": 3,
             "fuel_kg_m2": 2.5,
             "ndvi": 0.82,

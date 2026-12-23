@@ -48,8 +48,12 @@ def _load_ignition_bundle(ckpt_path: Path = DEFAULT_IGN_CKPT) -> dict[str, Any]:
         "model": model,
         "temperature": float(payload.get("temperature", 1.0)),
         "threshold": float(payload.get("threshold", 0.5)),
-        "scaler_mean": np.asarray(payload.get("scaler_mean", np.zeros(in_features)), dtype=np.float32),
-        "scaler_scale": np.asarray(payload.get("scaler_scale", np.ones(in_features)), dtype=np.float32),
+        "scaler_mean": np.asarray(
+            payload.get("scaler_mean", np.zeros(in_features)), dtype=np.float32
+        ),
+        "scaler_scale": np.asarray(
+            payload.get("scaler_scale", np.ones(in_features)), dtype=np.float32
+        ),
         "feature_names": list(
             payload.get(
                 "feature_names",

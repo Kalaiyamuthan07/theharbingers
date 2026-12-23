@@ -1,7 +1,11 @@
 """Smoke tests for Fireline FastAPI endpoints (100% offline)."""
 
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
+from fireline.api import app as api_app
 from fireline.api.app import app
 
 client = TestClient(app)
@@ -15,7 +19,13 @@ def test_health_endpoint():
     assert body["offline_ready"] is True
 
 
-def test_mission_upload_and_run_flow():
+def test_mission_upload_and_run_flow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    reports_dir = tmp_path / "reports"
+    mission_dir = tmp_path / "missions"
+    monkeypatch.setattr(api_app, "REPORTS_DIR", reports_dir)
+    monkeypatch.setattr(api_app, "MISSION_DIR", mission_dir)
     csv_bytes = (
         b"obs_time,iy,ix,ELEV_FT,WSPD_KMH,wind_towards,TEMP_F,RH_PCT,fuel_class\n"
         b"2026-12-19 08:00:00,10,12,5249.34,18.0,45.0,86.0,40.0,2\n"

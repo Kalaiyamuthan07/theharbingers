@@ -41,7 +41,7 @@ class AgentUnit:
     col: float
     speed_road: float
     speed_offroad: float
-    capacity: int           # -1 means unlimited (bulldozer)
+    capacity: int  # -1 means unlimited (bulldozer)
     action_radius: int
     suppress_duration_steps: int
     cooldown_steps: int

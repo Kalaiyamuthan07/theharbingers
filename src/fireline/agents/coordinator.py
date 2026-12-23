@@ -47,7 +47,10 @@ class GreedyCoordinator:
         for u in self.units:
             recovered = u.tick_cooldown()
             if recovered:
-                logs.append(f"[Step {step_idx:02d} | {mins:03d}m] {u.unit_id} back online (cooldown complete).")
+                logs.append(
+                    f"[Step {step_idx:02d} | {mins:03d}m] "
+                    f"{u.unit_id} back online (cooldown complete)."
+                )
 
         # 2. Identify active high-risk downwind targets
         burning_mask = grid.state == BURNING
@@ -78,7 +81,10 @@ class GreedyCoordinator:
 
             prev_target = u.target
             u.target = (tgt.row, tgt.col)
-            if prev_target is None or np.hypot(prev_target[0] - tgt.row, prev_target[1] - tgt.col) >= 3.0:
+            if (
+                prev_target is None
+                or np.hypot(prev_target[0] - tgt.row, prev_target[1] - tgt.col) >= 3.0
+            ):
                 sec = _sector_label(tgt.row, tgt.col, h, w)
                 logs.append(
                     f"[Step {step_idx:02d} | {mins:03d}m] {u.unit_id} dispatched to Sector {sec} "

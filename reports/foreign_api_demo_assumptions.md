@@ -1,6 +1,6 @@
 # Scenario Import Assumptions — foreign_api_demo
 
-- Generated UTC: `2026-12-19T18:40:40Z`
+- Generated UTC: `2026-12-23T10:46:44Z`
 - Source file: `data\imports\foreign_api_demo.csv`
 - Low-confidence columns: `[]`
 - Drift status (PSI): `high`

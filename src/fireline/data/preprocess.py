@@ -43,7 +43,9 @@ def resample_2d(arr: np.ndarray, target_shape: tuple[int, int], order: int = 1) 
     return zoom(arr.astype(np.float32), (zr, zc), order=order).astype(np.float32)
 
 
-def clean_tabular_records(df: pd.DataFrame, key_cols: list[str] | None = None) -> tuple[pd.DataFrame, dict[str, int]]:
+def clean_tabular_records(
+    df: pd.DataFrame, key_cols: list[str] | None = None
+) -> tuple[pd.DataFrame, dict[str, int]]:
     """Standardize column names, drop duplicate records, and report missing values."""
     cleaned = df.copy()
     cleaned.columns = [str(c).strip().lower().replace(" ", "_") for c in cleaned.columns]
@@ -126,11 +128,15 @@ def align_to_schema(
     out["prior_fire_mask"] = (out["prior_fire_mask"] > 0.5).astype(np.float32)
     out["ignition_risk"] = np.clip(out["ignition_risk"], 0.0, 1.0)
 
-    report = data_quality_report(out, imputed_counts=imputed_counts, resampled_flags=resampled_flags)
+    report = data_quality_report(
+        out, imputed_counts=imputed_counts, resampled_flags=resampled_flags
+    )
     return out, report
 
 
-def stack_channels(arrays: dict[str, np.ndarray], channels: tuple[str, ...] = CHANNELS) -> np.ndarray:
+def stack_channels(
+    arrays: dict[str, np.ndarray], channels: tuple[str, ...] = CHANNELS
+) -> np.ndarray:
     """Stack schema dict into float32 tensor of shape (C, H, W)."""
     return np.stack([np.asarray(arrays[ch], dtype=np.float32) for ch in channels], axis=0)
 

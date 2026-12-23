@@ -1,4 +1,9 @@
-"""Phase 3: Score Blackout forecast variants (A2, A3, A4) on held-out CAL01 checkpoints."""
+"""Phase 3 / Task 2: Multi-seed Blackout evaluation with constant-guess and physics baselines.
+
+Pure NumPy scoring (no ``scikit-learn`` dependency). Always reports mean and std
+across seeds. Checkpoints 54 and 66 are documented as development data because
+they have been inspected repeatedly during tuning and audit.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from sklearn.metrics import average_precision_score, log_loss
 
 from fireline.blackout.estimator import run_ensemble_estimator
 from fireline.blackout.forecast import ForecastOutput, generate_forecast
@@ -20,16 +24,32 @@ from fireline.blackout.packets import (
 from fireline.blackout.reliability import default_equal_reliability, fit_source_reliability
 from fireline.simulation.engine import FireSim, load_sim_config
 
+DEFAULT_N_MEMBERS = 96
+DEFAULT_SEEDS = (42, 1, 2, 3, 4)
+
+
+def _pr_auc_numpy(probs: np.ndarray, targets: np.ndarray) -> float:
+    y = (targets >= 0.5).astype(np.float64)
+    pos = float(y.sum())
+    if pos == 0.0 or pos == float(len(y)):
+        return 0.0
+    order = np.argsort(-probs)
+    ys = y[order]
+    tp = np.cumsum(ys)
+    prec = tp / np.arange(1, len(ys) + 1, dtype=np.float64)
+    rec = tp / pos
+    return float(np.sum((rec[1:] - rec[:-1]) * prec[1:]) + rec[0] * prec[0])
+
 
 def _score_prob_grid(prob: np.ndarray, truth: np.ndarray, thr: float = 0.5) -> dict[str, float]:
     p = np.clip(np.asarray(prob, dtype=np.float64).ravel(), 1e-6, 1.0 - 1e-6)
-    y = (np.asarray(truth, dtype=np.float64).ravel() >= 0.5).astype(np.int64)
-    pred = (p >= thr).astype(np.int64)
+    y = (np.asarray(truth, dtype=np.float64).ravel() >= 0.5).astype(np.float64)
+    pred = (p >= thr).astype(np.float64)
     brier = float(np.mean((p - y) ** 2))
-    ll = float(log_loss(y, p, labels=[0, 1]))
-    pr_auc = float(average_precision_score(y, p)) if len(np.unique(y)) == 2 else 0.0
-    inter = float(np.sum(pred & y))
-    union = float(np.sum(pred | y))
+    ll = float(-np.mean(y * np.log(p) + (1.0 - y) * np.log(1.0 - p)))
+    pr_auc = _pr_auc_numpy(p, y)
+    inter = float(np.sum(pred * y))
+    union = float(np.sum(((pred + y) > 0).astype(np.float64)))
     iou = inter / union if union > 0 else 1.0
     return {
         "brier": round(brier, 5),
@@ -39,7 +59,9 @@ def _score_prob_grid(prob: np.ndarray, truth: np.ndarray, thr: float = 0.5) -> d
     }
 
 
-def score_forecast(fc: ForecastOutput, truth_grid: dict[str, np.ndarray]) -> dict[str, dict[str, float]]:
+def score_forecast(
+    fc: ForecastOutput, truth_grid: dict[str, np.ndarray]
+) -> dict[str, dict[str, float]]:
     return {
         "active_now": _score_prob_grid(fc.p_active_now, truth_grid["burning_now"]),
         "affected_now": _score_prob_grid(fc.p_affected_now, truth_grid["affected_now"]),
@@ -48,16 +70,44 @@ def score_forecast(fc: ForecastOutput, truth_grid: dict[str, np.ndarray]) -> dic
     }
 
 
+def _constant_guess_scores(
+    truth: dict[int, dict[str, np.ndarray]],
+    fit_cutoffs: tuple[int, ...],
+    eval_cutoffs: tuple[int, ...],
+) -> dict[str, dict[str, float]]:
+    """Baseline predicting the mean fit-cutoff base rate for every cell."""
+    key_map = {
+        "active_now": "burning_now",
+        "affected_now": "affected_now",
+        "new_30": "new_affected_3",
+        "new_60": "new_affected_6",
+    }
+    out: dict[str, dict[str, float]] = {}
+    for field, tkey in key_map.items():
+        rate = float(np.mean([truth[ck][tkey].mean() for ck in fit_cutoffs]))
+        per_ck = [
+            _score_prob_grid(np.full_like(truth[ck][tkey], rate), truth[ck][tkey])
+            for ck in eval_cutoffs
+        ]
+        out[field] = {
+            k: round(float(np.mean([m[k] for m in per_ck])), 5)
+            for k in ("brier", "log_loss", "pr_auc", "iou")
+        }
+    return out
+
+
 def evaluate_cal01_variants(
     raw_dir: str | Path = DEFAULT_RAW_DIR,
     sim_cfg_path: str | Path = "configs/cal01_fit.yaml",
     fit_cutoffs: tuple[int, ...] = (18, 30, 42),
     eval_cutoffs: tuple[int, ...] = (54, 66),
-    n_members: int = 96,
-    seed: int = 42,
+    n_members: int = DEFAULT_N_MEMBERS,
+    seeds: tuple[int, ...] = DEFAULT_SEEDS,
+    prob_floor: float = 0.01,
+    neg_weight: float = 0.25,
     out_path: str | Path = "reports/blackout_cal01_eval.json",
 ) -> dict[str, Any]:
-    """Score A2 (physics only), A3 (equal trust), and A4 (source reliability) on held-out CAL01."""
+    """Score constant guess, A2 (physics), A3 (equal trust), and A4 (source trust) across seeds."""
     sim = FireSim(load_sim_config(sim_cfg_path), device="cpu")
     terr = load_terrain(raw_dir)
     truth = load_calibration_truth(raw_dir, "CAL01")
@@ -65,6 +115,7 @@ def evaluate_cal01_variants(
 
     learned_rel = fit_source_reliability(stream, truth, fit_cutoffs=fit_cutoffs)
     equal_rel = default_equal_reliability()
+    const_scores = _constant_guess_scores(truth, fit_cutoffs, eval_cutoffs)
 
     variants = {
         "A2": {"use_observations": False, "source_stats": equal_rel},
@@ -74,43 +125,63 @@ def evaluate_cal01_variants(
 
     results: dict[str, Any] = {}
     for vid, opts in variants.items():
-        per_cutoff: dict[str, Any] = {}
-        for ck in eval_cutoffs:
-            est = run_ensemble_estimator(
-                sim=sim,
-                stream=stream,
-                terrain=terr,
-                checkpoint=ck,
-                n_members=n_members,
-                source_stats=opts["source_stats"],
-                use_observations=opts["use_observations"],
-                seed=seed,
-                variant=vid,
+        seed_means: list[dict[str, dict[str, float]]] = []
+        for seed in seeds:
+            per_ck = []
+            for ck in eval_cutoffs:
+                est = run_ensemble_estimator(
+                    sim=sim,
+                    stream=stream,
+                    terrain=terr,
+                    checkpoint=ck,
+                    n_members=n_members,
+                    source_stats=opts["source_stats"],
+                    use_observations=opts["use_observations"],
+                    neg_weight=neg_weight,
+                    seed=seed,
+                    variant=vid,
+                )
+                fc = generate_forecast(sim, est, seed=seed + 1000, prob_floor=prob_floor)
+                per_ck.append(score_forecast(fc, truth[ck]))
+            seed_means.append(
+                {
+                    f: {
+                        k: float(np.mean([m[f][k] for m in per_ck]))
+                        for k in ("brier", "log_loss", "pr_auc", "iou")
+                    }
+                    for f in ("active_now", "affected_now", "new_30", "new_60")
+                }
             )
-            fc = generate_forecast(sim, est, seed=seed + 1000)
-            per_cutoff[str(ck)] = {
-                "summary": fc.to_summary_dict(),
-                "metrics": score_forecast(fc, truth[ck]),
-            }
 
-        # Aggregate means across eval_cutoffs
-        mean_metrics: dict[str, dict[str, float]] = {}
-        for field_name in ("active_now", "affected_now", "new_30", "new_60"):
-            mean_metrics[field_name] = {
-                k: round(float(np.mean([per_cutoff[str(ck)]["metrics"][field_name][k] for ck in eval_cutoffs])), 5)
+        mean_tbl: dict[str, dict[str, float]] = {}
+        std_tbl: dict[str, dict[str, float]] = {}
+        for f in ("active_now", "affected_now", "new_30", "new_60"):
+            mean_tbl[f] = {
+                k: round(float(np.mean([sm[f][k] for sm in seed_means])), 5)
                 for k in ("brier", "log_loss", "pr_auc", "iou")
             }
-        results[vid] = {"mean": mean_metrics, "by_checkpoint": per_cutoff}
+            std_tbl[f] = {
+                k: round(float(np.std([sm[f][k] for sm in seed_means])), 5)
+                for k in ("brier", "log_loss", "pr_auc", "iou")
+            }
+        results[vid] = {"mean": mean_tbl, "std": std_tbl}
 
     payload = {
         "scenario_id": "CAL01",
         "fit_checkpoints": list(fit_cutoffs),
         "eval_checkpoints": list(eval_cutoffs),
+        "seeds": list(seeds),
         "n_members": n_members,
+        "prob_floor": prob_floor,
+        "neg_weight": neg_weight,
         "sim_config": str(sim_cfg_path),
         "learned_source_reliability": {k: v.to_dict() for k, v in learned_rel.items()},
+        "constant_guess": const_scores,
         "variants": results,
-        "note": "CAL01 is a single labelled scenario; checkpoints 54 and 66 are strictly held out from calibration and reliability fitting.",
+        "note": (
+            "CAL01 is a single labelled scenario. Checkpoints 54 and 66 should be treated as "
+            "development data because they have been inspected repeatedly during tuning and audit."
+        ),
     }
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     Path(out_path).write_text(json.dumps(payload, indent=2), encoding="utf-8")

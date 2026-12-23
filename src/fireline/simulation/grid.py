@@ -25,12 +25,12 @@ class FireGridState:
     """Mutable simulation state on the fixed 64x64 grid."""
 
     landscape: SyntheticLandscape
-    state: np.ndarray            # uint8 (H, W)
-    intensity: np.ndarray        # float32 (H, W)
-    burn_age: np.ndarray         # int32 (H, W)
-    wind_u: np.ndarray           # float32 (H, W)
-    wind_v: np.ndarray           # float32 (H, W)
-    moisture: np.ndarray         # float32 (H, W)
+    state: np.ndarray  # uint8 (H, W)
+    intensity: np.ndarray  # float32 (H, W)
+    burn_age: np.ndarray  # int32 (H, W)
+    wind_u: np.ndarray  # float32 (H, W)
+    wind_v: np.ndarray  # float32 (H, W)
+    moisture: np.ndarray  # float32 (H, W)
     base_spread_rate: np.ndarray
     moisture_extinction: np.ndarray
     burn_duration: np.ndarray
@@ -86,7 +86,9 @@ class FireGridState:
     def active_fire_fraction(self) -> float:
         return self.burning_count() / float(self.state.size)
 
-    def apply_suppression(self, row: int, col: int, strength: float, radius_cells: float = 1.5) -> int:
+    def apply_suppression(
+        self, row: int, col: int, strength: float, radius_cells: float = 1.5
+    ) -> int:
         """Suppress burning cells within radius_cells around (row, col).
 
         Returns number of cells transitioned to CONTAINED.
@@ -119,8 +121,8 @@ class SimulationResult:
     steps_run: int
     contained: bool
     containment_step: int | None
-    grid_history: np.ndarray            # uint8 (T+1, H, W)
-    prob_history: np.ndarray            # float32 (T, H, W)
+    grid_history: np.ndarray  # uint8 (T+1, H, W)
+    prob_history: np.ndarray  # float32 (T, H, W)
     wind_history: list[tuple[float, float]]
     event_log: list[str]
     mission_log: list[str]
@@ -173,7 +175,9 @@ def run_simulation(
 
     for t in range(n_steps):
         grid.step_idx = t
-        wu, wv, moist, ev_label = weather.update_fields(t, grid.state.shape, landscape.fuel_moisture)
+        wu, wv, moist, ev_label = weather.update_fields(
+            t, grid.state.shape, landscape.fuel_moisture
+        )
         grid.wind_u = wu
         grid.wind_v = wv
         grid.moisture = moist
@@ -222,9 +226,14 @@ def run_simulation(
 
         if b_now == 0:
             zero_fire_streak += 1
-            if containment_step is None and zero_fire_streak >= grid.contract.containment_patience_steps:
+            if (
+                containment_step is None
+                and zero_fire_streak >= grid.contract.containment_patience_steps
+            ):
                 containment_step = max(0, t - grid.contract.containment_patience_steps + 1)
-                mission_log.append(f"[Step {containment_step:02d}] FIRE CONTAINED (0 active cells).")
+                mission_log.append(
+                    f"[Step {containment_step:02d}] FIRE CONTAINED (0 active cells)."
+                )
                 if strategy != "baseline":
                     break
         else:
@@ -243,7 +252,9 @@ def run_simulation(
         contained=containment_step is not None,
         containment_step=containment_step,
         grid_history=np.stack(grid_history, axis=0),
-        prob_history=np.stack(prob_history, axis=0) if prob_history else np.zeros((0, *grid.state.shape), dtype=np.float32),
+        prob_history=np.stack(prob_history, axis=0)
+        if prob_history
+        else np.zeros((0, *grid.state.shape), dtype=np.float32),
         wind_history=wind_history,
         event_log=event_log,
         mission_log=mission_log,

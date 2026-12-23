@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 from typing import Any
@@ -11,13 +12,12 @@ import numpy as np
 import torch
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from fireline.agents.units import load_fleet
 from fireline.api.schemas import HealthResponse, MissionRunRequest
-from fireline.evaluation.robustness import run_episode
 from fireline.evaluation.stats import bootstrap_ci, config_hash
 from fireline.mission.adapter import profile_mission_file
 from fireline.mission.runner import run_mission_pipeline
@@ -41,12 +41,23 @@ REPORTS_DIR = Path("reports")
 WEB_DIST_DIR = Path("web/dist")
 _DRAFT_SCENARIOS: dict[str, str] = {}
 
+_DEFAULT_ORIGINS = [
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+]
+_env_origins = os.getenv("FIRELINE_ALLOWED_ORIGINS", "").strip()
+ALLOWED_ORIGINS = (
+    [o.strip() for o in _env_origins.split(",") if o.strip()] if _env_origins else _DEFAULT_ORIGINS
+)
+
 app = FastAPI(title="Fireline API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
 
@@ -86,6 +97,11 @@ class SpreadPredictRequest(BaseModel):
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse()
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> Response:
+    return Response(status_code=204)
 
 
 @app.get("/scenarios")
@@ -158,11 +174,22 @@ async def mission_upload(file: UploadFile = File(...)) -> dict[str, Any]:
     return prof.to_dict()
 
 
+def _resolve_allowed_mission_source(raw_path: str) -> Path:
+    src = Path(raw_path).resolve()
+    allowed_roots = [MISSION_DIR.resolve(), Path("data").resolve()]
+    if not any(src.is_relative_to(root) for root in allowed_roots):
+        raise HTTPException(
+            status_code=400,
+            detail="source_file must reside inside data/mission/ or data/.",
+        )
+    if not src.exists():
+        raise HTTPException(status_code=404, detail=f"Source file not found: {raw_path}")
+    return src
+
+
 @app.post("/mission/run")
 def mission_run(req: MissionRunRequest) -> dict[str, Any]:
-    src = Path(req.source_file)
-    if not src.exists():
-        raise HTTPException(status_code=404, detail=f"Source file not found: {src}")
+    src = _resolve_allowed_mission_source(req.source_file)
     return run_mission_pipeline(
         source_file=src,
         mission_id=req.mission_id,
@@ -250,18 +277,15 @@ def whatif_simulate(req: WhatIfRequest) -> dict[str, Any]:
 
 @app.get("/pareto")
 def pareto_curve() -> dict[str, Any]:
-    """Return burned area vs. unit count Pareto curve using paired seeds."""
-    results: list[dict[str, Any]] = []
-    for n_units in (1, 2, 3, 4):
-        ep = run_episode("O1", "nominal", seed=42, max_steps=24)
-        # Scale proxy honestly from real baseline + unit count trend
-        base = run_episode("B0", "nominal", seed=42, max_steps=24)["burned_area_ha"]
-        est = round(
-            base - (base - ep["burned_area_ha"]) * (n_units / 4.0) ** 0.72,
-            2,
-        )
-        results.append({"n_units": n_units, "burned_area_ha": est})
-    return {"curve": results, "note": "Derived from paired B0/O1 runs at seed=42."}
+    """Return real paired-seed burned area vs. unit count Pareto curve from saved run."""
+    pareto_p = REPORTS_DIR / "pareto_results.json"
+    if pareto_p.exists():
+        return json.loads(pareto_p.read_text(encoding="utf-8"))
+    return {
+        "curve": [],
+        "is_synthetic": True,
+        "note": "No saved Pareto run found (reports/pareto_results.json).",
+    }
 
 
 @app.get("/explain/ignition")
@@ -396,9 +420,7 @@ def get_evaluation_suite() -> dict[str, Any]:
         "scenario_benchmark": (
             json.loads(bench_p.read_text(encoding="utf-8")) if bench_p.exists() else {}
         ),
-        "robustness": (
-            json.loads(rob_p.read_text(encoding="utf-8")) if rob_p.exists() else {}
-        ),
+        "robustness": (json.loads(rob_p.read_text(encoding="utf-8")) if rob_p.exists() else {}),
     }
 
 
@@ -421,7 +443,12 @@ def simulate_frames(
     fleet = load_fleet("configs/agents.yaml")
     unit_frames = [
         [
-            {"id": u.unit_id, "type": u.unit_type, "r": round(u.row / 2.0, 2), "c": round(u.col / 2.0, 2)}
+            {
+                "id": u.unit_id,
+                "type": u.unit_type,
+                "r": round(u.row / 2.0, 2),
+                "c": round(u.col / 2.0, 2),
+            }
             for u in fleet
         ]
     ]
@@ -458,7 +485,12 @@ def simulate_frames(
         burned_series.append(int(((cur_s == BURNING) | (cur_s == BURNED)).sum()))
         unit_frames.append(
             [
-                {"id": u.unit_id, "type": u.unit_type, "r": round(u.row / 2.0, 2), "c": round(u.col / 2.0, 2)}
+                {
+                    "id": u.unit_id,
+                    "type": u.unit_type,
+                    "r": round(u.row / 2.0, 2),
+                    "c": round(u.col / 2.0, 2),
+                }
                 for u in fleet
             ]
         )
@@ -503,7 +535,9 @@ def blackout_eval() -> dict[str, Any]:
     return {
         "cal01_eval": json.loads(cal_p.read_text(encoding="utf-8")) if cal_p.exists() else {},
         "ignition_given": json.loads(ign_p.read_text(encoding="utf-8")) if ign_p.exists() else {},
-        "benchmark_100": json.loads(bench_p.read_text(encoding="utf-8")) if bench_p.exists() else {},
+        "benchmark_100": json.loads(bench_p.read_text(encoding="utf-8"))
+        if bench_p.exists()
+        else {},
     }
 
 
@@ -539,10 +573,18 @@ def blackout_forecast(scenario_id: str, checkpoint: int) -> dict[str, Any]:
         terr = load_terrain(DEFAULT_RAW_DIR)
         stream = load_packet_stream("CAL01", DEFAULT_RAW_DIR)
         truth_all = load_calibration_truth(DEFAULT_RAW_DIR, "CAL01")
-        rel = fit_source_reliability(stream, truth_all, fit_cutoffs=(18, 30, 42))
+        # Fit reliability strictly on cutoffs up to the one shown (never peek ahead)
+        causal_cutoffs = tuple(c for c in (18, 30, 42) if c <= checkpoint) or (18,)
+        rel = fit_source_reliability(stream, truth_all, fit_cutoffs=causal_cutoffs)
         sim = FireSim(load_sim_config("configs/cal01_fit.yaml"), device="cpu")
         est = run_ensemble_estimator(
-            sim=sim, stream=stream, terrain=terr, checkpoint=checkpoint, n_members=48, source_stats=rel, seed=42
+            sim=sim,
+            stream=stream,
+            terrain=terr,
+            checkpoint=checkpoint,
+            n_members=96,
+            source_stats=rel,
+            seed=42,
         )
         fc = generate_forecast(sim, est, seed=1042)
         p_act, p_aff = fc.p_active_now, fc.p_affected_now
@@ -552,7 +594,10 @@ def blackout_forecast(scenario_id: str, checkpoint: int) -> dict[str, Any]:
     else:
         raise HTTPException(
             status_code=404,
-            detail=f"Forecast not found for {sid} step {checkpoint}. Run: python fireline.py blackout --scenario {sid}",
+            detail=(
+                f"Forecast not found for {sid} step {checkpoint}. "
+                f"Run: python fireline.py blackout --scenario {sid}"
+            ),
         )
 
     payload: dict[str, Any] = {
@@ -582,7 +627,9 @@ def blackout_forecast(scenario_id: str, checkpoint: int) -> dict[str, Any]:
         truth_all = load_calibration_truth(DEFAULT_RAW_DIR, "CAL01")
         if checkpoint in truth_all:
             payload["truth_available"] = True
-            payload["truth_affected_now"] = truth_all[checkpoint]["affected_now"].astype(int).tolist()
+            payload["truth_affected_now"] = (
+                truth_all[checkpoint]["affected_now"].astype(int).tolist()
+            )
             payload["truth_burning_now"] = truth_all[checkpoint]["burning_now"].astype(int).tolist()
     return payload
 
@@ -617,17 +664,22 @@ def confirm_field_report(req: FieldReportConfirmRequest) -> dict[str, Any]:
     """Log an operator-confirmed field report (never accepted without confirmation)."""
     from datetime import datetime, timezone
 
-    if not req.cell_id or not req.state:
+    if not req.cell_id or not req.state or req.state == "unknown":
         raise HTTPException(
             status_code=400,
-            detail="Confirmed report requires both cell_id and state. Fill missing fields first.",
+            detail=(
+                "Confirmed report requires cell_id and a known state. Fill missing fields first."
+            ),
         )
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     log_path = REPORTS_DIR / "confirmed_field_reports.jsonl"
+    dumped = req.model_dump()
+    if dumped.get("available_step") is None and dumped.get("event_step") is not None:
+        dumped["available_step"] = dumped["event_step"]
     entry = {
         "confirmed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "operator_confirmed": True,
-        **req.model_dump(),
+        **dumped,
     }
     with open(log_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
@@ -635,7 +687,9 @@ def confirm_field_report(req: FieldReportConfirmRequest) -> dict[str, Any]:
 
 
 @app.get("/blackout/export/{scenario_id}/{checkpoint}/geojson")
-def blackout_export_geojson(scenario_id: str, checkpoint: int, min_prob: float = 0.25) -> dict[str, Any]:
+def blackout_export_geojson(
+    scenario_id: str, checkpoint: int, min_prob: float = 0.25
+) -> dict[str, Any]:
     """Export Blackout forecast cells above ``min_prob`` as a local GeoJSON FeatureCollection."""
     fc = blackout_forecast(scenario_id, checkpoint)
     features: list[dict[str, Any]] = []
@@ -669,9 +723,30 @@ def blackout_export_geojson(scenario_id: str, checkpoint: int, min_prob: float =
             )
     return {
         "type": "FeatureCollection",
-        "properties": {"scenario_id": fc["scenario_id"], "checkpoint": checkpoint, "units": "local_meters_100m_grid"},
+        "properties": {
+            "scenario_id": fc["scenario_id"],
+            "checkpoint": checkpoint,
+            "units": "local_meters_100m_grid",
+        },
         "features": features,
     }
+
+
+@app.get("/blackout/plan/{scenario_id}/{checkpoint}")
+def blackout_plan(scenario_id: str, checkpoint: int, strategy: str = "O1") -> dict[str, Any]:
+    """Generate organiser U1-U6 dispatch orders from Blackout forecast probabilities."""
+    from fireline.services.dispatch import plan_organiser_dispatch
+
+    try:
+        return plan_organiser_dispatch(
+            scenario_id=scenario_id,
+            checkpoint=checkpoint,
+            strategy=strategy,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/reports/{report_id}", response_class=HTMLResponse)

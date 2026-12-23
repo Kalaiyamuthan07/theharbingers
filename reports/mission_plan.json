@@ -1,6 +1,6 @@
 {
   "mission_id": "smoke_test",
-  "generated_at_utc": "2026-12-19T18:40:24Z",
+  "generated_at_utc": "2026-12-23T10:34:26Z",
   "source_file": "data\\mission\\smoke_organizer.csv",
   "data_quality": {
     "valid": true,
@@ -123,12 +123,12 @@
       "reduction_vs_B0_pct": 50.0
     },
     "O3": {
-      "mean_burned_ha": 24.0,
+      "mean_burned_ha": 23.0,
       "contained_rate": 0.0,
       "mean_containment_steps": 12.0,
       "mean_drops": 1.0,
-      "mean_travel_m": 5700.0,
-      "reduction_vs_B0_pct": 40.0
+      "mean_travel_m": 5500.0,
+      "reduction_vs_B0_pct": 42.5
     }
   },
   "prob_grid_downsampled": [
@@ -1222,11 +1222,11 @@
     ]
   ],
   "timestamped_log": [
-    "[2026-12-19T18:40:21Z] Step 1: Profiling data\\mission\\smoke_organizer.csv",
-    "[2026-12-19T18:40:21Z] Step 2: Cleaning & validating tabular data",
-    "[2026-12-19T18:40:21Z] Step 3: Writing configs/missions/mission_day.yaml",
-    "[2026-12-19T18:40:21Z] Step 4: Running 2-member ensemble prediction (+6h)",
-    "[2026-12-19T18:40:22Z] Step 5: Running paired response (B0, B2, O3 x 1 seeds)",
-    "[2026-12-19T18:40:24Z] Step 6: Exporting HTML report, CSV, JSON, .npy, assumptions"
+    "[2026-12-23T10:34:23Z] Step 1: Profiling data\\mission\\smoke_organizer.csv",
+    "[2026-12-23T10:34:23Z] Step 2: Cleaning & validating tabular data",
+    "[2026-12-23T10:34:23Z] Step 3: Writing configs/missions/mission_day.yaml",
+    "[2026-12-23T10:34:23Z] Step 4: Running 2-member ensemble prediction (+6h)",
+    "[2026-12-23T10:34:24Z] Step 5: Running paired response (B0, B2, O3 x 1 seeds)",
+    "[2026-12-23T10:34:26Z] Step 6: Exporting HTML report, CSV, JSON, .npy, assumptions"
   ]
 }

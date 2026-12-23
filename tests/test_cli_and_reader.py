@@ -10,7 +10,9 @@ from fireline.reports_reader import parse_report_rules
 
 
 def test_rules_parser_extracts_known_fields_and_requires_confirmation() -> None:
-    r = parse_report_rules("DRONE_B reports active flames at C2015 step 18 moving NE, 90% confidence")
+    r = parse_report_rules(
+        "DRONE_B reports active flames at C2015 step 18 moving NE, 90% confidence"
+    )
     assert r.cell_id == "C2015"
     assert r.state == "burning"
     assert r.source_id == "DRONE_B"
@@ -56,7 +58,13 @@ def test_cli_doctor_and_evaluate_json() -> None:
 
 def test_cli_parse_report_json() -> None:
     res = subprocess.run(
-        [sys.executable, "fireline.py", "parse-report", "Ground crew confirms no fire at C0042", "--json"],
+        [
+            sys.executable,
+            "fireline.py",
+            "parse-report",
+            "Ground crew confirms no fire at C0042",
+            "--json",
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -85,3 +93,32 @@ def test_api_parse_and_confirm_report() -> None:
     # Missing cell_id must be rejected on confirm
     bad = client.post("/reports/confirm", json={"raw_text": "smoke north", "state": "burning"})
     assert bad.status_code == 400
+
+
+def test_rules_parser_negation_rowcol_multicell_and_unknown() -> None:
+    # Regression: "south" / "scout" must never match "out" as unburned.
+    r1 = parse_report_rules("Scout sees active flames south of C2015")
+    assert r1.state == "burning"
+    assert r1.direction == "S"
+    assert r1.cell_id == "C2015"
+
+    # Negations
+    assert parse_report_rules("DRONE_A reports C1000 is not burning").state == "unburned"
+    assert parse_report_rules("C1000 no longer burning, all clear").state == "unburned"
+    assert parse_report_rules("C1000 not contained yet").state == "burning"
+
+    # row/col syntax -> Cxxxx
+    r_rc = parse_report_rules("Ranger checks row 12 col 34, flames visible")
+    assert r_rc.cell_id == f"C{12 * 64 + 34:04d}"
+    assert r_rc.state == "burning"
+
+    # Multiple cells preserved
+    r_multi = parse_report_rules("DRONE_B sees smoke at C1000 and C1001 moving NW")
+    assert r_multi.cell_ids == ("C1000", "C1001")
+    assert r_multi.cell_id == "C1000"
+
+    # Ambiguous message -> explicit "unknown"
+    r_unk = parse_report_rules("Radio static, standing by near ridge")
+    assert r_unk.state == "unknown"
+    assert "state" in r_unk.missing_fields
+    assert r_unk.needs_confirmation is True

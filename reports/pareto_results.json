@@ -1,0 +1,38 @@
+{
+  "strategy": "O1",
+  "is_synthetic": true,
+  "n_seeds": 20,
+  "base_seed": 1000,
+  "max_steps": 36,
+  "curve": [
+    {
+      "n_units": 1,
+      "burned_area_ha": 703.1,
+      "ci_low": 506.618,
+      "ci_high": 936.471,
+      "mean_drops": 6.15
+    },
+    {
+      "n_units": 2,
+      "burned_area_ha": 637.0,
+      "ci_low": 455.52,
+      "ci_high": 882.85,
+      "mean_drops": 11.45
+    },
+    {
+      "n_units": 3,
+      "burned_area_ha": 537.15,
+      "ci_low": 352.897,
+      "ci_high": 762.821,
+      "mean_drops": 11.75
+    },
+    {
+      "n_units": 4,
+      "burned_area_ha": 537.15,
+      "ci_low": 352.897,
+      "ci_high": 762.821,
+      "mean_drops": 11.75
+    }
+  ],
+  "note": "Real paired episodes for 1..4 units from configs/agents.yaml (no scaling proxy)."
+}

@@ -82,13 +82,13 @@ def make_fractal_terrain(
 class SimBatchState:
     """Batched state tensors `[B, 64, 64]`."""
 
-    state: torch.Tensor            # int64
-    burn_age: torch.Tensor         # int64
-    elevation: torch.Tensor        # float32 (m)
-    fuel_density: torch.Tensor     # float32 [0, 1]
-    fuel_moisture: torch.Tensor    # float32 fraction
-    wind_speed: torch.Tensor       # float32 (m/s)
-    wind_dir_from: torch.Tensor    # float32 degrees CW from N (FROM)
+    state: torch.Tensor  # int64
+    burn_age: torch.Tensor  # int64
+    elevation: torch.Tensor  # float32 (m)
+    fuel_density: torch.Tensor  # float32 [0, 1]
+    fuel_moisture: torch.Tensor  # float32 fraction
+    wind_speed: torch.Tensor  # float32 (m/s)
+    wind_dir_from: torch.Tensor  # float32 degrees CW from N (FROM)
     suppression_timer: torch.Tensor  # int64 remaining steps
     spread_multiplier: torch.Tensor | None = None  # optional per-member [B], [B,1,1], or [B,H,W]
 
@@ -238,14 +238,20 @@ class FireSim:
             (batch_size, self.h, self.w), generator=gen, device=self.device
         )
         moisture = (
-            0.05 + 0.22 * torch.rand((batch_size, 1, 1), generator=gen, device=self.device)
-        ).expand(batch_size, self.h, self.w).clone()
+            (0.05 + 0.22 * torch.rand((batch_size, 1, 1), generator=gen, device=self.device))
+            .expand(batch_size, self.h, self.w)
+            .clone()
+        )
         w_spd = (
-            1.5 + 10.5 * torch.rand((batch_size, 1, 1), generator=gen, device=self.device)
-        ).expand(batch_size, self.h, self.w).clone()
+            (1.5 + 10.5 * torch.rand((batch_size, 1, 1), generator=gen, device=self.device))
+            .expand(batch_size, self.h, self.w)
+            .clone()
+        )
         w_dir = (
-            360.0 * torch.rand((batch_size, 1, 1), generator=gen, device=self.device)
-        ).expand(batch_size, self.h, self.w).clone()
+            (360.0 * torch.rand((batch_size, 1, 1), generator=gen, device=self.device))
+            .expand(batch_size, self.h, self.w)
+            .clone()
+        )
 
         state = torch.full(
             (batch_size, self.h, self.w), UNBURNED, dtype=torch.long, device=self.device

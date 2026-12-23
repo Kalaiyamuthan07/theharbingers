@@ -1,7 +1,10 @@
-"""Fireline Blackout estimation, reliability, forecasting, and evaluation package."""
+"""Fireline Blackout estimation, reliability, forecasting, and evaluation package.
+
+Note: ``evaluate`` (which requires ``scikit-learn``) is intentionally NOT eagerly
+imported here so core packet/estimator/forecast paths stay fast and minimal.
+"""
 
 from fireline.blackout.estimator import EnsembleEstimate, run_ensemble_estimator
-from fireline.blackout.evaluate import evaluate_cal01_variants, score_forecast
 from fireline.blackout.forecast import ForecastOutput, generate_forecast
 from fireline.blackout.packets import (
     PacketStream,
@@ -36,7 +39,6 @@ __all__ = [
     "WeatherPacket",
     "cell_id_to_rc",
     "default_equal_reliability",
-    "evaluate_cal01_variants",
     "fit_source_reliability",
     "generate_forecast",
     "load_calibration_truth",
@@ -50,7 +52,6 @@ __all__ = [
     "load_weather_packets",
     "rc_to_cell_id",
     "run_ensemble_estimator",
-    "score_forecast",
     "summarize_flags",
     "visible_packets",
 ]

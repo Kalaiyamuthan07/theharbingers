@@ -473,9 +473,7 @@ def train_and_evaluate_spread(
     )
 
     # Baseline 2: Physics-only ensemble
-    phys_metrics = {
-        h: mask_metrics(p_te[:, i], y_te[:, i]) for i, h in enumerate(horizon_labels)
-    }
+    phys_metrics = {h: mask_metrics(p_te[:, i], y_te[:, i]) for i, h in enumerate(horizon_labels)}
     log_model_run(
         "spread_baseline_physics_only",
         {"model": "physics_only_mc", "is_synthetic": is_synth},

@@ -36,13 +36,18 @@ class ForecastOutput:
 
     def verify_identities(self, tol: float = 1e-5) -> bool:
         """Verify mathematical consistency required by Build Plan section 4.4."""
-        ok_new_30 = bool(np.allclose(self.p_new_30, self.p_affected_30 - self.p_affected_now, atol=tol))
-        ok_new_60 = bool(np.allclose(self.p_new_60, self.p_affected_60 - self.p_affected_now, atol=tol))
-        ok_mono_30 = bool(np.all(self.p_affected_30 + tol >= self.p_affected_now))
-        ok_mono_60 = bool(np.all(self.p_affected_60 + tol >= self.p_affected_30))
-        return ok_new_30 and ok_new_60 and ok_mono_30 and ok_mono_60
+        ok_n30 = bool(
+            np.allclose(self.p_new_30, self.p_affected_30 - self.p_affected_now, atol=tol)
+        )
+        ok_n60 = bool(
+            np.allclose(self.p_new_60, self.p_affected_60 - self.p_affected_now, atol=tol)
+        )
+        ok_m30 = bool(np.all(self.p_affected_30 + tol >= self.p_affected_now))
+        ok_m60 = bool(np.all(self.p_affected_60 + tol >= self.p_affected_30))
+        return ok_n30 and ok_n60 and ok_m30 and ok_m60
 
     def to_summary_dict(self) -> dict[str, Any]:
+        mean_ess = round(float(np.mean([e["ess"] for e in self.ess_log])), 2) if self.ess_log else 0
         return {
             "scenario_id": self.scenario_id,
             "checkpoint": self.checkpoint,
@@ -53,9 +58,16 @@ class ForecastOutput:
             "expected_new_60_ha": round(float(self.p_new_60.sum()), 2),
             "n_observed_cells": int((self.observed_count > 0).sum()),
             "n_unobserved_cells": int((self.observed_count == 0).sum()),
-            "mean_ess": round(float(np.mean([e["ess"] for e in self.ess_log])), 2) if self.ess_log else 0.0,
+            "mean_ess": mean_ess,
             "identities_hold": self.verify_identities(),
         }
+
+
+def _apply_floor(p: np.ndarray, eps: float) -> np.ndarray:
+    """Monotone affine probability floor preventing exact 0/1 log-loss blowups."""
+    if eps <= 0.0:
+        return p.astype(np.float32)
+    return (p * (1.0 - 2.0 * eps) + eps).astype(np.float32)
 
 
 def generate_forecast(
@@ -64,6 +76,7 @@ def generate_forecast(
     horizon_1: int = 3,
     horizon_2: int = 6,
     seed: int = 1000,
+    prob_floor: float = 0.01,
 ) -> ForecastOutput:
     """Propagate the exact same weighted members forward +30m (3 steps) and +60m (6 steps)."""
     w = estimate.weights.view(-1, 1, 1)
@@ -90,13 +103,19 @@ def generate_forecast(
         if step_offset == horizon_2:
             p_active_60, p_affected_60 = _weighted_probs(cur.state)
 
-    # Guarantee monotonicity against any tiny float32 rounding
+    # Guarantee monotonicity, then apply one monotone probability floor before deriving p_new
     p_affected_30 = np.maximum(p_affected_30, p_affected_now)
     p_affected_60 = np.maximum(p_affected_60, p_affected_30)
+
+    p_active_now = _apply_floor(p_active_now, prob_floor)
+    p_active_30 = _apply_floor(p_active_30, prob_floor)
+    p_active_60 = _apply_floor(p_active_60, prob_floor)
+    p_affected_now = _apply_floor(p_affected_now, prob_floor)
+    p_affected_30 = _apply_floor(p_affected_30, prob_floor)
+    p_affected_60 = _apply_floor(p_affected_60, prob_floor)
+
     p_new_30 = (p_affected_30 - p_affected_now).astype(np.float32)
     p_new_60 = (p_affected_60 - p_affected_now).astype(np.float32)
-
-    # Bernoulli variance as uncertainty (never artificially clamped to zero in blackouts)
     unc_now = (p_affected_now * (1.0 - p_affected_now)).astype(np.float32)
 
     return ForecastOutput(

@@ -70,9 +70,7 @@ def run_mission_pipeline(
             else 225.0
         )
         mean_rh = (
-            float(cleaned.dataframe["humidity"].mean())
-            if "humidity" in cleaned.dataframe
-            else 0.30
+            float(cleaned.dataframe["humidity"].mean()) if "humidity" in cleaned.dataframe else 0.30
         )
     else:
         log.append(f"[{_now_tag()}] Step 2: Raster input detected — skipping tabular cleaning")

@@ -25,11 +25,11 @@ interface BlackoutForecastData {
 }
 
 function fireColor(p: number): string {
-  if (p < 0.05) return "#f7f8f7";
-  if (p < 0.25) return "#f6e7a1";
-  if (p < 0.55) return "#ee9b2f";
-  if (p < 0.80) return "#c4341c";
-  return "#6e1410";
+  if (p < 0.05) return "#1b222a";
+  if (p < 0.25) return "#4a3f1a";
+  if (p < 0.50) return "#f5b700";
+  if (p < 0.78) return "#ff7a1a";
+  return "#ff4d1c";
 }
 
 function drawBlackoutMap(
@@ -52,7 +52,7 @@ function drawBlackoutMap(
       ctx.fillStyle = fireColor(probs[r][c]);
       ctx.fillRect(c * s, r * s, s, s);
       if (showHatch && observed[r][c] === 0) {
-        ctx.strokeStyle = "rgba(23, 36, 43, 0.28)";
+        ctx.strokeStyle = "#3a4450";
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(c * s, r * s + s);
@@ -74,6 +74,18 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [approved, setApproved] = useState(false);
+  const [orders, setOrders] = useState<
+    {
+      unit_id: string;
+      start_cell: string;
+      target_cell: string;
+      action_type: string;
+      eta_steps: number;
+      capacity_cells: number;
+      reason: string;
+    }[]
+  >([]);
+  const [ordersErr, setOrdersErr] = useState<string | null>(null);
   const [msgText, setMsgText] = useState("");
   const [parsedMsg, setParsedMsg] = useState<{
     raw_text: string;
@@ -110,6 +122,23 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
       })
       .finally(() => {
         if (active) setLoading(false);
+      });
+    void fetch(`/blackout/plan/${scenario}/${checkpoint}`)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await r.text());
+        return r.json();
+      })
+      .then((d: { orders?: typeof orders }) => {
+        if (active) {
+          setOrders(d.orders ?? []);
+          setOrdersErr(null);
+        }
+      })
+      .catch((e) => {
+        if (active) {
+          setOrders([]);
+          setOrdersErr(String(e));
+        }
       });
     return () => {
       active = false;
@@ -208,15 +237,24 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
         </aside>
 
         {/* Center: 64x64 Map */}
-        <section className="card" style={{ marginBottom: 0 }}>
+        <section className="card panel-live" style={{ marginBottom: 0 }}>
+          <div className="map-caption-bar">
+            <span>{mode === "forecast" ? "FORECAST" : "SITUATION"} · {scenario}</span>
+            <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+              <span className={`prov-stamp ${scenario === "CAL01" ? "prov-org" : ""}`}>
+                {scenario === "CAL01" ? "ORG" : "BLIND"}
+              </span>
+              <span>STEP {String(checkpoint).padStart(3, "0")} / 072</span>
+            </span>
+          </div>
           <div className="card-header">
             <div className="segmented" role="group" aria-label="Map layer">
               <button className={`seg-btn${layer === "active" ? " active" : ""}`} onClick={() => setLayer("active")}>Active now</button>
               <button className={`seg-btn${layer === "affected" ? " active" : ""}`} onClick={() => setLayer("affected")}>Affected now</button>
-              <button className={`seg-btn${layer === "new30" ? " active" : ""}`} onClick={() => setLayer("new30")}>New +30 min</button>
-              <button className={`seg-btn${layer === "new60" ? " active" : ""}`} onClick={() => setLayer("new60")}>New +60 min</button>
+              <button className={`seg-btn${layer === "new30" ? " active" : ""}`} onClick={() => setLayer("new30")}>New +30m</button>
+              <button className={`seg-btn${layer === "new60" ? " active" : ""}`} onClick={() => setLayer("new60")}>New +60m</button>
             </div>
-            {loading && <span style={{ fontSize: 12, color: "var(--muted)" }}>Loading checkpoint…</span>}
+            {loading && <span className="mono" style={{ fontSize: 11, color: "var(--accent-signal)" }}>LOADING…</span>}
           </div>
 
           <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
@@ -225,10 +263,10 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
                 <canvas ref={mainRef} className="sim-canvas" aria-label="64 by 64 fire probability map" />
               </div>
               <div className="legend">
-                <span className="legend-item"><span className="swatch" style={{ background: "#f6e7a1" }} /> Low</span>
-                <span className="legend-item"><span className="swatch" style={{ background: "#ee9b2f" }} /> Moderate</span>
-                <span className="legend-item"><span className="swatch" style={{ background: "#c4341c" }} /> High</span>
-                <span className="legend-item"><span className="swatch" style={{ background: "#6e1410" }} /> Very high</span>
+                <span className="legend-item"><span className="swatch" style={{ background: "#4a3f1a" }} /> Low</span>
+                <span className="legend-item"><span className="swatch" style={{ background: "#f5b700" }} /> Mod</span>
+                <span className="legend-item"><span className="swatch" style={{ background: "#ff7a1a" }} /> High</span>
+                <span className="legend-item"><span className="swatch" style={{ background: "#ff4d1c" }} /> Extreme</span>
                 <span className="legend-item"><span className="swatch hatch-swatch" /> Unobserved</span>
               </div>
             </div>
@@ -258,12 +296,51 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
               <div className="kv-row"><span>Unobserved cells</span><strong className="mono">{data.summary.unobserved_cells}</strong></div>
               <div className="kv-row"><span>Observed cells</span><strong className="mono">{data.summary.observed_cells}</strong></div>
               <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, marginTop: 4 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                  Dispatch orders (U1–U6)
+                </div>
+                {ordersErr && (
+                  <div className="notice-error" style={{ marginBottom: 8 }}>
+                    {ordersErr}
+                  </div>
+                )}
+                {orders.length > 0 ? (
+                  <div className="table-wrap" style={{ marginBottom: 8 }}>
+                    <table className="data-table" style={{ fontSize: 11 }}>
+                      <thead>
+                        <tr>
+                          <th>Unit</th>
+                          <th>Target</th>
+                          <th>Action</th>
+                          <th className="num">ETA</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {orders.map((o) => (
+                          <tr key={o.unit_id} title={o.reason}>
+                            <td className="mono"><strong>{o.unit_id}</strong></td>
+                            <td className="mono">{o.target_cell}</td>
+                            <td>{o.action_type}</td>
+                            <td className="num mono">{o.eta_steps} st</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  !ordersErr && (
+                    <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
+                      No dispatch orders loaded for this checkpoint.
+                    </div>
+                  )
+                )}
                 <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
                   Decision support only — not validated for live life-safety use.
                 </div>
                 <button
                   className="btn btn-primary"
                   style={{ width: "100%" }}
+                  disabled={orders.length === 0}
                   onClick={() => setApproved(true)}
                 >
                   {approved ? "Plan approved for checkpoint" : "Approve dispatch plan"}

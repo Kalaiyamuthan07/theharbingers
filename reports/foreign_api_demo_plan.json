@@ -1,6 +1,6 @@
 {
   "scenario_id": "foreign_api_demo",
-  "generated_at_utc": "2026-12-19T18:40:40Z",
+  "generated_at_utc": "2026-12-23T10:46:44Z",
   "source_file": "data\\imports\\foreign_api_demo.csv",
   "scenario_yaml": "configs\\scenarios\\foreign_api_demo.yaml",
   "data_quality": {
@@ -20,24 +20,24 @@
   "drift": {
     "method": "PSI",
     "overall_status": "high",
-    "max_psi": 6.5822,
+    "max_psi": 8.0411,
     "features": {
       "temperature": {
-        "psi": 6.5613,
+        "psi": 8.0411,
         "status": "high",
-        "ref_mean": 28.941,
+        "ref_mean": 29.002,
         "cur_mean": 31.667
       },
       "humidity": {
-        "psi": 6.3077,
+        "psi": 6.4965,
         "status": "high",
-        "ref_mean": 0.505,
+        "ref_mean": 0.511,
         "cur_mean": 0.273
       },
       "wind_speed": {
-        "psi": 6.5822,
+        "psi": 6.4468,
         "status": "high",
-        "ref_mean": 8.275,
+        "ref_mean": 9.269,
         "cur_mean": 7.0
       }
     }
@@ -145,9 +145,9 @@
   ],
   "low_confidence_columns": [],
   "prediction": {
-    "expected_burned_ha_6h": 1041.0,
-    "p10_burned_ha_6h": 1018.6,
-    "p90_burned_ha_6h": 1063.4,
+    "expected_burned_ha_6h": 1076.5,
+    "p10_burned_ha_6h": 1057.7,
+    "p90_burned_ha_6h": 1095.3,
     "max_burn_prob": 1.0
   },
   "strategy_kpis": {
@@ -166,11 +166,11 @@
       "reduction_vs_B0_pct": 98.94
     },
     "O3": {
-      "mean_burned_ha": 13.0,
+      "mean_burned_ha": 16.0,
       "contained_rate": 1.0,
       "mean_drops": 2.0,
-      "mean_travel_m": 4392.3,
-      "reduction_vs_B0_pct": 97.7
+      "mean_travel_m": 5992.3,
+      "reduction_vs_B0_pct": 97.16
     }
   },
   "prob_grid_downsampled": [
@@ -183,26 +183,26 @@
       0.0,
       0.0,
       0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.5,
+      0.5,
+      0.5,
+      0.5,
+      0.5,
       0.0,
       0.0,
       0.0,
@@ -1264,11 +1264,11 @@
     ]
   ],
   "timestamped_log": [
-    "[2026-12-19T18:40:35Z] Step 1: Profiled data\\imports\\foreign_api_demo.csv -> scenario_id='foreign_api_demo'",
-    "[2026-12-19T18:40:35Z] Step 2: Cleaning & validating tabular input",
-    "[2026-12-19T18:40:35Z] Step 3: Drift check complete -> status=high (max PSI=6.5822)",
-    "[2026-12-19T18:40:35Z] Step 4: Wrote scenario config configs\\scenarios\\foreign_api_demo.yaml",
-    "[2026-12-19T18:40:36Z] Step 5: Ensemble prediction (2 members) complete",
-    "[2026-12-19T18:40:40Z] Step 6: Paired response (B0, B2, O3) complete"
+    "[2026-12-23T10:46:41Z] Step 1: Profiled data\\imports\\foreign_api_demo.csv -> scenario_id='foreign_api_demo'",
+    "[2026-12-23T10:46:41Z] Step 2: Cleaning & validating tabular input",
+    "[2026-12-23T10:46:41Z] Step 3: Drift check complete -> status=high (max PSI=8.0411)",
+    "[2026-12-23T10:46:41Z] Step 4: Wrote scenario config configs\\scenarios\\foreign_api_demo.yaml",
+    "[2026-12-23T10:46:41Z] Step 5: Ensemble prediction (2 members) complete",
+    "[2026-12-23T10:46:44Z] Step 6: Paired response (B0, B2, O3) complete"
   ]
 }

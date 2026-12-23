@@ -1,6 +1,6 @@
 mission_id: smoke_test
-source_file: data\mission\smoke_organizer.csv
-generated_at_utc: '2026-12-19T18:40:21Z'
+source_file: C:\Users\Kalai\AppData\Local\Temp\pytest-of-Kalai\pytest-16\test_mission_upload_and_run_fl0\missions\smoke_organizer.csv
+generated_at_utc: '2026-12-23T10:59:33Z'
 max_steps: 12
 ignitions:
 - - 38

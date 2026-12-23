@@ -60,9 +60,9 @@ def _build_html_report(report_data: dict[str, Any]) -> str:
   <p><span class="badge">OFFLINE VERIFIED</span> &nbsp; Generated: {ts}</p>
   <div class="card">
     <h2>Prediction Summary (Ensemble)</h2>
-    <p>Expected +6h burned area: <b>{pred.get('expected_burned_ha_6h', 0):.1f} ha</b>
-       (range [{pred.get('p10_burned_ha_6h', 0):.1f}, {pred.get('p90_burned_ha_6h', 0):.1f}] ha)
-       &nbsp;|&nbsp; Peak cell burn probability: <b>{pred.get('max_burn_prob', 0):.3f}</b></p>
+    <p>Expected +6h burned area: <b>{pred.get("expected_burned_ha_6h", 0):.1f} ha</b>
+       (range [{pred.get("p10_burned_ha_6h", 0):.1f}, {pred.get("p90_burned_ha_6h", 0):.1f}] ha)
+       &nbsp;|&nbsp; Peak cell burn probability: <b>{pred.get("max_burn_prob", 0):.3f}</b></p>
   </div>
   <h2>Strategy Comparison (Paired Seeds)</h2>
   <table>

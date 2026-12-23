@@ -65,7 +65,9 @@ def a_star_path(
                 r, c = came_from[(r, c)]
                 path.append((r, c))
             path.reverse()
-            return RouteResult(path=path, distance_m=round(g_dist[(gr, gc)], 2), cost=round(cur_g, 2))
+            return RouteResult(
+                path=path, distance_m=round(g_dist[(gr, gc)], 2), cost=round(cur_g, 2)
+            )
 
         if cur_g > g_cost.get((r, c), float("inf")):
             continue

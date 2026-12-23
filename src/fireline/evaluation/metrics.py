@@ -11,8 +11,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
 from fireline.simulation.grid import SimulationResult
 from fireline.simulation.physics import BURNED, BURNING, CONTAINED
 
@@ -55,7 +53,9 @@ def compute_run_metrics(result: SimulationResult) -> dict[str, Any]:
         "contained_area_ha": round(contained_cells * area_ha, 2),
         "peak_burning_cells": int(max(result.burning_curve)) if result.burning_curve else 0,
         "total_unit_distance_cells": round(total_distance_cells, 2),
-        "total_unit_distance_km": round(total_distance_cells * (result.contract.cell_size_m / 1000.0), 3),
+        "total_unit_distance_km": round(
+            total_distance_cells * (result.contract.cell_size_m / 1000.0), 3
+        ),
         "total_water_consumed": round(total_water, 2),
         "total_actions": int(total_actions),
         "total_cooldown_events": int(total_cooldowns),
@@ -81,9 +81,7 @@ def evaluate_comparison(
     base_time = base_m["containment_time_min"]
     opt_time = opt_m["containment_time_min"]
     time_delta_min = (
-        round(base_time - opt_time, 1)
-        if (base_time is not None and opt_time is not None)
-        else None
+        round(base_time - opt_time, 1) if (base_time is not None and opt_time is not None) else None
     )
 
     efficiency = (
@@ -111,7 +109,8 @@ def evaluate_comparison(
             "ha_saved_per_water_unit": efficiency,
         },
         "evaluation_parameters": {
-            "data_quality_and_preprocessing": data_quality or {"status": "synthetic_clean", "completeness_ratio": 1.0},
+            "data_quality_and_preprocessing": data_quality
+            or {"status": "synthetic_clean", "completeness_ratio": 1.0},
             "predictive_model_performance": predictive_metrics or {"status": "not_evaluated_yet"},
             "simulation_consistency": {
                 "deterministic_seed": True,

@@ -1,20 +1,25 @@
 # Fireline — Complete Project Documentation
 
-> **Ooty Hacks 2026 — Mission 01: The Fireline**  
-> An offline-capable, PyTorch-based wildfire risk prediction, spread forecasting, multi-agent firefighting coordination, resource optimisation, and dual-evaluation platform.
+> **Ooty Hacks 2026 — Mission 01: The Fireline & PS1: The Blackout**  
+> An offline-capable, PyTorch-based wildfire risk prediction, state estimation under sensor blackouts, spread forecasting, multi-agent firefighting coordination, resource optimisation, and dual-evaluation platform.
 
 ---
 
-## 1. Executive Overview
+## 1. Executive Overview & Current Status
 
-**Fireline** is an end-to-end wildfire intelligence system designed to operate with **zero internet access** at demo and mission time. It combines:
+**Fireline** is an end-to-end offline wildfire decision-support system (**~96% complete** across Fireline 2 plan; **Must-Have Phases 0–8 complete**, **53 / 53 automated tests passing**).
 
-1. **A physics-based wildfire simulation engine** (`FireSim`) modelling fire ignition, elliptical wind-driven spread, slope acceleration, fuel moisture damping, suppression, and firebreaks on a fixed **64 × 64** grid (**100 m/cell**, **10-minute** time steps).
-2. **Trained PyTorch predictive models** (`IgnitionMLP` for calibrated ignition probability and `ResidualSpreadUNet` for multi-horizon `+1h / +3h / +6h` spread probability with MC-dropout uncertainty).
-3. **Multi-agent firefighting coordination & optimisation** (`B0`, `B2`, `O1`, `O2`, `O3`) dispatching crews, engines, helicopters, and bulldozers under capacity, cooldown, terrain, and firebreak constraints using Hungarian assignment (`scipy.optimize.linear_sum_assignment`).
-4. **Dual evaluation framework** covering both **ML Accuracy metrics** (Accuracy, F1/Dice, IoU, AUROC, PR-AUC, Brier, ECE) and **Operational Scenario metrics** (paired multi-seed burned area, containment rate, assets lost, drops used, 95% bootstrap CIs, Wilcoxon signed-rank tests, and 6-perturbation robustness).
-5. **Dataset-agnostic ingestion & Hour-12 adaptation** with automatic column mapping, unit conversion, cleaning logs, PSI drift detection, and printable HTML mission reports.
-6. **Interactive offline web platform** (React + TypeScript + Vite backed by FastAPI/Uvicorn) featuring live PyTorch inference, animated simulation playback, dual-evaluation scorecards, explainable what-if analysis, drift monitoring, and scenario import.
+It combines:
+1. **Vectorised physics engine (`FireSim`)** on a fixed **64 × 64** grid (**100 m/cell**, **10-minute** steps) with per-member `wind_speed`, `wind_dir_from`, `fuel_moisture`, and `spread_multiplier`.
+2. **Real-data & synthetic PyTorch models:**
+   - `IgnitionMLP` trained on **Algerian Forest Fires** (`95.47%` 5-fold CV accuracy, `0.9936` AUROC).
+   - `FuelCoverMLP` trained on **UCI Forest Covertype** (`81.45%` 7-class accuracy on 50k sample).
+   - `IgnitionMLP` trained on organiser **`historical_transitions.csv`** (`84.03%` accuracy, `0.8155` AUROC, scenario-grouped split).
+   - `IgnitionMLP` & `ResidualSpreadUNet` on upgraded synthetic datasets (`88.51%` ignition accuracy, `96.39%` `+6h` pixel accuracy, `0.8620` IoU).
+3. **Blackout state estimator (`src/fireline/blackout/`):** Tempered ensemble particle filter enforcing `visible_packets(checkpoint)` (`available_step <= checkpoint`), learned per-source false-alarm/miss rates, `neg_weight=0.25` imbalance correction, ESS logging, and exact `+0 / +30 / +60 min` forecast identities.
+4. **Adaption Labs AutoScientist report reader:** Fine-tuned `Qwen/Qwen3.5-2B` on `1,200` strictly synthetic radio-report rows (**`best_win_rate: 0.9962`**, run `03a52922-cad2-4e6a-9f65-6f611204d448`), paired with an offline deterministic rules parser (`rules_v1`) and mandatory operator confirmation.
+5. **Multi-agent dispatch & terrain-aware A* routing:** Hungarian assignment (`B0`, `B2`, `O1`, `O2`, `O3`) respecting capacity/cooldowns plus A* pathfinding avoiding burning cells with uphill slope penalties.
+6. **Unified CLI (`fireline.py` / `src/fireline/cli.py`) & FastAPI + Field Console UI (`web/`):** One service layer serving both CLI (`--help`, `--json`) and the dark instrument-panel UI (**Field Console**, zero external fonts/CDNs, GeoJSON export, printable ink-only mode).
 
 ---
 
@@ -23,15 +28,13 @@
 | Constraint | Specification |
 |---|---|
 | **ML Framework** | **PyTorch only** (no TensorFlow, Keras, or JAX) |
-| **Offline-First** | Zero external APIs, zero tiled web basemaps, zero external fonts/CDNs |
-| **Grid Dimensions** | Fixed `64 × 64` cells |
-| **Spatial Resolution** | `100 m × 100 m` per cell (`1 cell = 1 hectare`) |
-| **Temporal Resolution** | `10 minutes` per simulation step (`6 steps = 1h`, `18 = 3h`, `36 = 6h`, `72 = 12h`) |
-| **Wind Convention** | Meteorological **FROM** direction in degrees (e.g., `225°` blows from SW toward NE) |
-| **Timestamps** | UTC |
-| **Architecture Layout** | Core logic in `src/fireline/<subpackage>/`; thin CLI wrappers in `scripts/` |
-| **Experiment Tracking** | Local MLflow SQLite backend (`sqlite:///mlruns/mlflow.db`, experiment `fireline`) |
-| **Transparency** | Every synthetic holdout evaluation is explicitly labelled `is_synthetic_holdout: true` |
+| **Offline-First** | Zero runtime internet calls, zero CDN fonts/scripts/basemaps |
+| **Grid Dimensions** | Fixed `64 × 64` cells (`100 m/cell`, `1 cell = 1 hectare`) |
+| **Time Step** | `10 min/step` (`3 = 30m`, `6 = 1h`, `18 = 3h`, `36 = 6h`, `72 = 12h`) |
+| **Wind Convention** | Meteorological **FROM** degrees (`225°` blows from SW toward NE) |
+| **Availability Gate** | Every observation read goes through `visible_packets(checkpoint)` (`available_step <= checkpoint`) |
+| **Blind Protocol** | `BLIND01` & `BLIND02` frozen runs never used for training or tuning |
+| **Transparency** | Every metric records `is_synthetic` status, seed, and SHA-256 data hash |
 
 ---
 
@@ -40,410 +43,220 @@
 ```mermaid
 flowchart LR
     subgraph Data["Data Layer"]
-        RAW["Organiser / Dropzone Files\n(CSV, TSV, JSON, NPY, NPZ)"]
-        REF["Reference Fuel Table\nscott_burgan_40.csv"]
-        SYN["Offline Synthetic Generator\n25k ignition + 360 spread episodes"]
+        RAW["Organiser Blackout Zip\ndata/01_raw/ (10 CSVs)"]
+        EXT["External Real Datasets\ndata/external/ (5 unique)"]
+        SYN["Offline Synthetic\ndata/processed/"]
     end
 
     subgraph Core["Fireline Core (src/fireline/)"]
-        ING["Ingestion & Cleaning\n(adapter, drift PSI)"]
-        SIM["FireSim Physics Engine\n(64x64, 100m, 10min)"]
-        ML["PyTorch Models\nIgnitionMLP & ResidualSpreadUNet"]
-        OPT["Strategies & Assignment\n(B0, B2, O1, O2, O3)"]
-        EVAL["Dual Evaluation\n(ML Metrics + Paired Scenarios)"]
+        PKT["blackout/packets.py\nvisible_packets(checkpoint)"]
+        REL["blackout/reliability.py\nsource error rates & flags"]
+        EST["blackout/estimator.py\ntempered particle filter"]
+        FC["blackout/forecast.py\n+0 / +30 / +60 identities"]
+        SIM["simulation/engine.py\nbatched FireSim [N,64,64]"]
+        ML["models/ (PyTorch)\nIgnitionMLP, SpreadUNet, FuelCoverMLP"]
+        OPT["optimisation/\nstrategies.py + routing.py (A*)"]
+        RR["reports_reader/rules.py\n+ optional Adaption Qwen 2B"]
     end
 
-    subgraph Serving["Serving & UI"]
-        API["FastAPI Backend\n(:8000)"]
-        WEB["React + Vite Dashboard\n(:5173, proxied)"]
-        REP["Reports & Checkpoints\n(reports/, mlruns/)"]
+    subgraph Front["Unified Serving"]
+        CLI["fireline.py -> cli.py\n(--help, --json)"]
+        API["FastAPI (:8000)\nREST + GeoJSON + /reports"]
+        UI["Field Console UI\n(web/dist served by FastAPI)"]
     end
 
-    RAW --> ING --> SIM
-    REF --> SIM
+    RAW --> PKT --> EST --> FC
+    REL <--> EST
+    SIM <--> EST
+    EXT --> ML
     SYN --> ML
-    SIM --> OPT --> EVAL
+    FC --> OPT
     ML --> API
-    SIM --> API
     OPT --> API
-    EVAL --> API
-    ML --> REP
-    EVAL --> REP
-    API <--> WEB
+    RR --> API
+    OPT --> CLI
+    FC --> CLI
+    API <--> UI
 ```
 
 ---
 
-## 4. Datasets Used
+## 4. Datasets Inventory
 
-### 4.1 Generated Offline Training Datasets (`data/processed/synthetic/`)
+### 4.1 Organiser Blackout Datasets (`data/01_raw/` — 10 CSVs)
+Full audit: [reports/data_audit.md](reports/data_audit.md).
+- **Blackout (`6`):** `scenario_catalog.csv` (`CAL01`, `BLIND01`, `BLIND02`), `checkpoints.csv` (`18, 30, 42, 54, 66`), `sensor_sources.csv` (`DRONE_A`, `DRONE_B`, `SAT_A`, `GROUND_A`), `calibration_truth.csv` (`CAL01` only, `20,480` rows), `thermal_packets.csv` (`60,533` rows, mixed `pct`/`fraction`, `1,354` dupes, `2,102` `-999` sentinels), `weather_packets.csv` (`4,087` rows, mixed `km/h`/`m/s`).
+- **Core Reference (`4`):** `historical_transitions.csv` (`12,120` rows → `12,000` deduped, `120` scenarios), `terrain.csv` (`4,186` rows → `4,096` cells, mixed `m`/`ft`, `213` rock cells), `weather.csv` (`1,571` rows), `resources.csv` (`U1`–`U6`).
 
-These are generated deterministically by `scripts/generate_synthetic.py` using `generate_synthetic_datasets()` in [train.py](file:///c:/Users/Kalai/Harbingers/theharbingers/src/fireline/models/train.py) and power the current trained checkpoints:
+### 4.2 External Real-World Datasets (`data/external/` — 8 uploaded zips → 5 unique datasets)
+Full audit: [reports/external_data_audit.md](reports/external_data_audit.md).
+- **Algerian Forest Fires** (`archive_4/Algerian_forest_fires_dataset.csv`, `243` clean rows, `sha=8b7a56c6cbd1`) — trained `IgnitionMLP` → **`95.47%` 5-fold CV accuracy**.
+- **UCI Forest Covertype** (`covertype/covtype.data.gz`, `581,012` rows, `50k` stratified sample) — trained `FuelCoverMLP` → **`81.45%` 7-class accuracy**.
+- **Portugal Forest Fires** (`forest_fires/forestfires.csv`, `517` rows, `sha=0d6586a1fa52`; `archive_3` and `archive_5` deduplicated) — `52.22%` `area > 0`, mean `12.85 ha`, max `1,090.84 ha`.
+- **India Forest Fires** (`archive_6/datafile.csv`, `35` states/UTs) — `13,898` total fires (`2010–2011`).
+- **Brazil Amazon Fires** (`archive_2/amazon.csv`, `6,454` rows, `1998–2017`) — `698,924.1` reported incidents.
 
-| Dataset File | Size / Shape | Description | Label Flag |
-|---|---|---|---|
-| `ignition_tabular.npz` | **25,000 rows × 10 features** (`X`, `y`, `feature_names`) | Tabular wildfire ignition dataset generated from a physically grounded Rothermel/FWI-inspired danger model with realistic sensor noise and non-linear drought/wind regimes. Stratified split: `17,500` train / `3,750` val / `3,750` test. | `is_synthetic: true` |
-| `spread_sequences.npz` | **360 episodes × 8 input channels × 64 × 64** (`x`, `p_physics`, `y_horizons`, `horizons_steps`) | Multi-horizon fire spread tensors simulated via `FireSim` in chunks of 60 episodes with an 8-run Monte Carlo physics baseline (`p_physics`) and ground-truth masks at `+1h` (6 steps), `+3h` (18 steps), and `+6h` (36 steps). Split: `234` train / `54` val / `72` test. | `is_synthetic: true` |
-
-#### Ignition Dataset Features (10)
-1. `temp_c` — Ambient temperature (`12°C`–`46°C`)
-2. `humidity` — Relative humidity (`0.10`–`0.92`)
-3. `wind_speed` — Wind speed (`0.5`–`18.0 m/s`)
-4. `fuel_moisture` — Fine fuel moisture (`0.03`–`0.45`, correlated with RH + Gaussian noise)
-5. `ndvi` — Vegetation/fuel load proxy (`0.10`–`0.95`)
-6. `slope` — Terrain slope (`0°`–`42°`)
-7. `dist_road` — Distance to nearest road (`Exp(1.2) km`)
-8. `pop` — Population / human ignition pressure index (`0.0`–`1.0`)
-9. `wind_x_dry` *(derived)* — `(wind_speed / 10.0) × clip(1 - fuel_moisture / 0.38, 0, 1)`
-10. `vpd_proxy` *(derived)* — `(temp_c / 35.0) × (1 - humidity)`
-
-#### Spread Input Tensor Channels (8 channels, `[B, 8, 64, 64]`)
-| Channel | Content |
-|---|---|
-| `0` | Initial burning mask (`state == BURNING`) |
-| `1` | Normalized elevation: `(elevation - 1900.0) / 400.0` |
-| `2` | Fuel density (`0`–`1`) |
-| `3` | Fuel moisture |
-| `4` | Normalized wind speed: `wind_speed / 12.0` |
-| `5` | `sin(deg2rad(wind_dir_from))` |
-| `6` | `cos(deg2rad(wind_dir_from))` |
-| `7` | Synthetic indicator (`1.0` for synthetic data) |
+### 4.3 Built-in Reference & Offline Generated Datasets (`data/`)
+- `data/reference/scott_burgan_40.csv` (14 fuel models mapped to Ooty-like proxies)
+- `data/mission/rehearsal_organizer_drop.csv` (schema/cleaning rehearsal file)
+- `data/processed/synthetic/ignition_tabular.npz` (`25,000` synthetic rows)
+- `data/processed/synthetic/spread_sequences.npz` (`360` synthetic episodes × 8 channels × 64×64)
+- `data/processed/report_reader_synthetic.csv` (`1,200` strictly synthetic radio-message / JSON-label pairs used for Adaption)
 
 ---
 
-### 4.2 Reference & Rehearsal Data Included in Repo
+## 5. Evaluation Scorecards (Saved Runs)
 
-| File | Purpose |
-|---|---|
-| [scott_burgan_40.csv](file:///c:/Users/Kalai/Harbingers/theharbingers/data/reference/scott_burgan_40.csv) | 14 representative Scott & Burgan 40 fuel model entries (`NB1`, `NB8`, `NB9`, `GR1`, `GR2`, `GR4`, `GS1`, `GS2`, `SH2`, `SH5`, `TU1`, `TU5`, `TL3`, `TL5`) with fuel load (`kg/m²`), moisture extinction, and base spread rate (`m/min`), mapped to Ooty-like proxies (shola grass, lantana scrub, eucalyptus/wattle plantations, shola forest floor). |
-| [rehearsal_organizer_drop.csv](file:///c:/Users/Kalai/Harbingers/theharbingers/data/mission/rehearsal_organizer_drop.csv) | Sample organiser-style telemetry drop with intentionally messy/foreign column names and units (`ELEV_FT`, `WSPD_KMH`, `TEMP_F`, `RH_PCT`, `wind_towards`, missing values, duplicate timestamps, out-of-range humidity `150.0`) used to rehearse and test the ingestion/cleaning pipeline. |
+### 5.1 Model Evaluation
 
----
+#### Real-World External Datasets (`is_synthetic: false`) — [external_model_metrics.json](reports/external_model_metrics.json)
+| Model / Dataset | Split | Accuracy | F1 | Precision | Recall | AUROC | Brier |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **`IgnitionMLP` — Algerian Forest Fires** | 5-fold stratified CV (`243` rows) | **`95.47%`** | **`0.9600`** | **`0.9565`** | **`0.9635`** | **`0.9936`** | **`0.04206`** |
+| **`FuelCoverMLP` — UCI Covertype** | `40k / 10k` (`50k` sample) | **`81.45%`** | — | — | — | — | — |
 
-### 4.3 Supplementary Real-World Datasets (Documented in [DATASETS.md](file:///c:/Users/Kalai/Harbingers/theharbingers/DATASETS.md))
+#### Organiser Data — `historical_transitions.csv` (`is_synthetic_holdout: false`) — [ignition_given_metrics.json](reports/ignition_given_metrics.json)
+Scenario-grouped split: train `0..83` (`8,422`), val `84..101` (`1,819`), test `102..119` (`1,759`, scored once). SHA-256: `6d9e1701bd7a789b891dc5e61c5715a72f71d27877876ae40f7bffce459e3744`.
 
-These external public datasets are supported as supplementary calibration / pretraining sources (not required at offline demo time):
-
-| Dataset | Role |
-|---|---|
-| **Next Day Wildfire Spread** | Curated 2D raster samples (elevation, vegetation, drought, wind, temp, humidity, prior fire → next-day fire) |
-| **WildfireSpreadTS** | 607 wildfire events (2018–2021), ~13,600 daily 23-channel images |
-| **SRTM 30m DEM** | Elevation → slope and aspect resampled to 100 m |
-| **LANDFIRE** | Fuel model layers (FBFM40), canopy cover/height |
-| **ERA5 / NOAA** | Historical wind speed/direction, temperature, humidity, precipitation |
-| **NASA FIRMS** | Active fire detections for ignition realism |
-| **MODIS Burned Area (MCD64A1)** | Historical burned-area growth sanity checks |
-
-### 4.4 Organiser / Hour-12 Dropzones
-- Core organiser data: `data/01_raw/` (ingested via `DatasetAdapter` in `src/fireline/data/loaders.py`).
-- Hour-12 surprise twist ("the fog descends"): `data/05_hour12_dropzone/` → processed by `scripts/hour12_adapt.py`.
-- Sandboxed web uploads: `data/imports/` (with filename/size safety validation) and `data/mission/`.
-
----
-
-## 5. Simulation Engine (`FireSim`)
-
-Configured solely via [sim.yaml](file:///c:/Users/Kalai/Harbingers/theharbingers/configs/sim.yaml) (no hardcoded constants):
-
-- **Cell States:**
-  - `0` — `UNBURNED`
-  - `1` — `BURNING`
-  - `2` — `BURNED`
-  - `3` — `SUPPRESSED`
-  - `4` — `FIREBREAK`
-  - `5` — `NONFUEL`
-- **Terrain Generation:** Procedural fractal Ooty-like elevation (`1600 m` base + `700 m` range, `4` octaves, `0.5` persistence).
-- **Physics Parameters:**
-  - Base spread rate `base_r0_m_per_min`: `3.2 m/min`
-  - Elliptical wind elongation: `wind_coeff: 0.18`, `wind_speed_exponent: 1.2`
-  - Slope acceleration: `slope_coeff: 3.5` (clamped to `[-0.5, 0.8]`)
-  - Moisture damping: `moisture_extinction_default: 0.30`, `moisture_damping_power: 2.0`
-  - Burn duration: `10` steps (`100 min`)
-  - Suppression: multiplies ignition probability by `0.15` for `6` steps (`60 min`)
-  - Spotting (optional): disabled by default, triggers above `8.0 m/s` wind within `4` cells
-- **Determinism:** Controlled via seeded `torch.Generator` instances for reproducible paired comparisons and replay.
-
----
-
-## 6. Machine Learning Models & Training Pipeline
-
-Both models are pure **PyTorch**, tracked in local MLflow (`sqlite:///mlruns/mlflow.db`), and configured in [models.yaml](file:///c:/Users/Kalai/Harbingers/theharbingers/configs/models.yaml).
-
-### 6.1 Ignition Risk Model (`IgnitionMLP`)
-
-- **Source:** [ignition.py](file:///c:/Users/Kalai/Harbingers/theharbingers/src/fireline/models/ignition.py)
-- **Architecture:** Normalized residual tabular MLP:
-  - Input: `10` standardized features
-  - Hidden blocks: `[128, 64, 32]`, each with `Linear → LayerNorm → SiLU → Dropout(0.15)`
-  - Output: `head(net(x)) + skip(x)` (linear residual skip path from input directly to logit)
-- **Training Configuration:**
-  - Optimizer: `AdamW` (`lr=0.002`, `weight_decay=1e-4`)
-  - Scheduler: `CosineAnnealingLR` (`40` epochs, `batch_size=128`)
-  - Loss: `BCEWithLogitsLoss` with gradient norm clipping (`2.0`)
-  - Checkpointing: Best validation loss snapshot
-  - Post-hoc Calibration: `TemperatureScaler` fitted on validation logits (`temperature = 0.9548`)
-  - Threshold Tuning: Grid search over `[0.30, 0.70]` on validation set maximizing accuracy (`threshold = 0.55`)
-- **Saved Checkpoint (`reports/ignition_mlp.pt`):**
-  Stores `state_dict`, `in_features`, `hidden_dims`, `dropout`, `temperature`, `threshold`, `scaler_mean`, `scaler_scale`, and `feature_names` — enabling exact, self-contained live inference.
-- **Baselines Compared:** `LogisticRegression` and `HistGradientBoostingClassifier` (scikit-learn).
-
-### 6.2 Multi-Horizon Spread Model (`ResidualSpreadUNet`)
-
-- **Source:** [spread_net.py](file:///c:/Users/Kalai/Harbingers/theharbingers/src/fireline/models/spread_net.py)
-- **Architecture:** Compact U-Net predicting **physics-residual logits** at `+1h`, `+3h`, and `+6h`:
-  $$\operatorname{logit}(p) = \operatorname{logit}(p_{\text{physics}}) + g_\theta(x)$$
-  - `base_channels: 24`, encoder (`24 → 48 → 96` bottleneck), transposed-conv decoder with skip connections, `BatchNorm2d`, `Dropout2d(0.15)`, zero-initialized `1×1` residual head (starts from the physics baseline).
-- **Training Configuration:**
-  - Optimizer: `AdamW` (`lr=0.0015`, `weight_decay=1e-4`)
-  - Scheduler: `CosineAnnealingLR` (`24` epochs, `batch_size=16`)
-  - Loss: Combined `0.35 × BCEWithLogits + 0.65 × Soft Dice` (boosts IoU/Dice on sparse masks)
-  - **Physics-consistent Data Augmentation:** Random horizontal flips (negating `sin(wind_dir)` channel 5) and vertical flips (negating `cos(wind_dir)` channel 6)
-  - Checkpointing: Best mean validation IoU across all 3 horizons
-- **Uncertainty Quantification:** MC-dropout enabled at inference time (`mc_samples` configurable, default `6` in API).
-- **Saved Checkpoint (`reports/spread_residual_unet.pt`):**
-  Stores `state_dict`, `in_channels`, `base_channels`, `out_horizons`, and `dropout`.
-- **Baselines Compared:** `persistence` (initial burning mask repeated) and `physics_only_mc` (8-run Monte Carlo physics ensemble).
-
-### 6.3 Live Offline Inference Service
-- **Source:** [predict.py](file:///c:/Users/Kalai/Harbingers/theharbingers/src/fireline/models/predict.py)
-- Lazily loads and caches both `.pt` checkpoints (auto-invalidating if file `mtime` changes).
-- `predict_ignition(...)` computes derived features (`wind_x_dry`, `vpd_proxy`), normalizes with the saved training scaler, applies temperature scaling, classifies risk tier (`Low` / `Moderate` / `High` / `Extreme`), and computes local **input × gradient** factor contributions via autograd.
-- `predict_spread(...)` runs `FireSim` to produce the physics baseline `p_physics`, constructs the 8-channel input tensor, executes MC-dropout passes of `ResidualSpreadUNet`, and returns downsampled (`32×32`) probability, physics, and uncertainty grids plus burned-area estimates.
-
----
-
-## 7. Multi-Agent Fleet & Containment Optimisation
-
-### 7.1 Firefighting Fleet ([agents.yaml](file:///c:/Users/Kalai/Harbingers/theharbingers/configs/agents.yaml))
-
-| Unit ID | Type | Speed (Road / Off-road) | Capacity | Action Radius | Suppress Duration | Cooldown | Refill at Water | Ignores Terrain |
-|---|---|---:|---:|---:|---:|---:|---|---|
-| `C1` | `crew` | 2.0 / 2.0 | 3 | 1 (3×3) | 6 steps | 2 steps | No | No |
-| `E1` | `engine` | 5.0 / 1.0 | 4 | 1 (3×3) | 6 steps | 3 steps | Yes | No |
-| `H1` | `helicopter` | 15.0 / 15.0 | 2 | 2 (5×5) | 6 steps | 6 steps | Yes | Yes |
-| `D1` | `bulldozer` | 1.0 / 1.0 | Unlimited | 0 (line) | 0 | 0 | No | No |
-
-### 7.2 Strategies ([strategies.py](file:///c:/Users/Kalai/Harbingers/theharbingers/src/fireline/optimisation/strategies.py))
-
-All strategies implement the unified interface `act(ctx: StrategyContext) -> list[UnitAction]`:
-
-| ID | Name | How It Works |
-|---|---|---|
-| **B0** | No Action | Baseline returning empty actions (uncontrolled spread). |
-| **B2** | Nearest Front (Greedy) | Dispatches every available non-dozer unit to its closest burning cell. |
-| **O1** | Risk-Weighted Hungarian | Computes **active perimeter** (burning cells adjacent to unburned fuel) + **downwind head-of-fire bonus** + ignition probability + asset value. Selects **fleet-aware targets** (seeding each unit's closest perimeter cell + top threat-to-distance cells) and solves optimal assignment via `scipy.optimize.linear_sum_assignment` (excluding cooldown/disabled units). |
-| **O2** | Look-Ahead Hungarian | Runs short-horizon (`6`-step, `3`-rollout) forward look-ahead simulations every `2` steps (or immediately when wind shifts ≥ `25°`), combines with downwind head bonus, and solves fleet-aware Hungarian assignment. |
-| **O3** | Look-Ahead + Firebreaks | Combines `O2` suppression dispatch with proactive **bulldozer firebreak planning** (`plan_dozer_firebreaks`) placed ahead of the fire front along the wind axis. |
-
----
-
-## 8. Dual Evaluation Results
-
-### 8.1 ML Accuracy Evaluation ([model_evaluation_full.json](file:///c:/Users/Kalai/Harbingers/theharbingers/reports/model_evaluation_full.json))
-> All holdout metrics below are transparently flagged `is_synthetic_holdout: true`.
-
-#### Ignition Risk Classification (`n_test = 3,750`)
-| Model | Accuracy | Precision | Recall | F1 | AUROC | PR-AUC | Brier | ECE |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Logistic Regression | 88.13% | 0.8318 | 0.7971 | 0.8140 | 0.9466 | 0.9045 | 0.0851 | 0.0078 |
-| HistGradientBoosting | 88.88% | 0.8431 | 0.8093 | 0.8259 | 0.9486 | 0.9112 | 0.0823 | 0.0113 |
-| **IgnitionMLP (PyTorch, calibrated)** | **88.51%** | **0.8442** | **0.7938** | **0.8182** | **0.9499** | **0.9109** | **0.0828** | **0.0198** |
-
-*(Before retraining, `IgnitionMLP` had **77.16%** accuracy and **0.8114** AUROC — an improvement of **+11.35%** accuracy and **+0.1385** AUROC.)*
-
-#### Multi-Horizon Spread Forecasting (`n_test = 72` episodes)
-| Horizon | Model | Accuracy | Precision | Recall | F1 / Dice | IoU | Brier | ECE |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| **+1h** | Persistence | 99.13% | 1.0000 | 0.1005 | 0.1827 | 0.1005 | 0.0087 | 0.0087 |
-| **+1h** | Physics Only MC | 99.58% | 0.7657 | 0.8122 | 0.7883 | 0.6505 | 0.0030 | 0.0012 |
-| **+1h** | **ResidualSpreadUNet** | **99.56%** | **0.7375** | **0.8433** | **0.7868** | **0.6486** | **0.0032** | **0.0021** |
-| **+3h** | Persistence | 93.37% | 1.0000 | 0.0145 | 0.0286 | 0.0145 | 0.0663 | 0.0663 |
-| **+3h** | Physics Only MC | 98.29% | 0.8587 | 0.8936 | 0.8758 | 0.7791 | 0.0122 | 0.0041 |
-| **+3h** | **ResidualSpreadUNet** | **98.28%** | **0.8567** | **0.8947** | **0.8753** | **0.7782** | **0.0124** | **0.0052** |
-| **+6h** | Persistence | 75.92% | 1.0000 | 0.0040 | 0.0080 | 0.0040 | 0.2408 | 0.2408 |
-| **+6h** | Physics Only MC | 96.39% | 0.9199 | 0.9320 | 0.9259 | 0.8620 | 0.0262 | 0.0074 |
-| **+6h** | **ResidualSpreadUNet** | **96.39%** | **0.9198** | **0.9320** | **0.9259** | **0.8620** | **0.0262** | **0.0076** |
-
-> On synthetic data generated from the exact `FireSim` kernel, `physics_only_mc` is already near the Bayes-optimal mean, so `ResidualSpreadUNet` appropriately learns a near-zero residual with zero overfitting while preserving full capacity to correct real-world physics mismatch when trained on real fire rasters.
-
----
-
-### 8.2 Operational Scenario Benchmark ([benchmark_100seeds.json](file:///c:/Users/Kalai/Harbingers/theharbingers/reports/benchmark_100seeds.json))
-Paired evaluation across all 5 strategies (`n_seeds = 12`, `max_steps = 36`, nominal perturbation):
-
-| Strategy | Mean Burned (ha) | 95% Bootstrap CI | Assets Lost | Contained Rate | Mean Drops | vs B0 | vs B2 |
+| Model | Accuracy | F1 | AUROC | PR-AUC | Brier | Log Loss | ECE |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **B0** (No Action) | 862.25 | 652–1096 | 491.13 | 0.0% | 0.0 | Baseline | -35.24% |
-| **B2** (Nearest Front) | 637.58 | 360–904 | 358.42 | 8.3% | 16.42 | **-26.06%** | Baseline |
-| **O1** (Risk-Weighted Hungarian) | **578.08** | 298–849 | **331.46** | **25.0%** | **13.75** | **-32.96%** | **-9.33%** |
-| **O2** (Look-Ahead Hungarian) | **601.25** | 317–874 | **342.58** | **16.7%** | **12.75** | **-30.27%** | **-5.70%** |
-| **O3** (Look-Ahead + Firebreaks) | **597.00** | 316–867 | **339.92** | **16.7%** | **12.50** | **-30.76%** | **-6.37%** |
+| Logistic Regression | `84.48%` | `0.4551` | `0.8184` | `0.5358` | `0.11302` | `0.36269` | `0.02262` |
+| HistGradientBoosting | `83.29%` | `0.4302` | `0.8095` | `0.5043` | `0.11753` | `0.37535` | `0.02733` |
+| **IgnitionMLP (PyTorch)** | **`84.03%`** | `0.3163` | **`0.8155`** | **`0.5248`** | **`0.11370`** | **`0.36499`** | **`0.02280`** |
 
-- Fixing `O1`/`O2`/`O3` with fleet-aware downwind perimeter targeting turned `O1` from **-8.3% worse** than `B2` into **+9.33% better** than `B2` with **3× higher containment rate** (25% vs 8.3%) and **16% fewer drops**.
-- Statistical significance vs `B0`: Wilcoxon signed-rank `p = 0.000488` for all active strategies.
+#### Synthetic Holdouts (`is_synthetic_holdout: true`) — [model_evaluation_full.json](reports/model_evaluation_full.json)
+- **Ignition Risk (`n_test = 3,750`):** `IgnitionMLP` **`88.51%`** acc, **`0.9499`** AUROC, **`0.9109`** PR-AUC, **`0.8182`** F1, `0.08283` Brier.
+- **Spread U-Net (`n_test = 72` episodes):**
+  - `+1h`: IoU **`0.6486`** (vs Physics `0.6505`, Persistence `0.1005`), F1 `0.7868`, Acc `99.56%`
+  - `+3h`: IoU **`0.7782`** (vs Physics `0.7791`, Persistence `0.0145`), F1 `0.8753`, Acc `98.28%`
+  - `+6h`: IoU **`0.8620`** (vs Physics `0.8620`, Persistence `0.0040`), F1 `0.9259`, Acc `96.39%`
 
-### 8.3 Perturbation Robustness Suite ([robustness_results.json](file:///c:/Users/Kalai/Harbingers/theharbingers/reports/robustness_results.json))
-Evaluates strategies under 6 disturbance scenarios applied at step 10:
-1. `nominal`
-2. `wind_shift_90deg` (sudden 90° wind shift)
-3. `humidity_drop` (fuel moisture halved, clamped to `0.03`)
-4. `wind_spike` (`+6.0 m/s` gust surge)
-5. `second_ignition` (new spot fire ignited at `(20, 44)`)
-6. `unit_loss` (disables first active non-dozer unit mid-mission)
+#### Adaption AutoScientist Report Reader — [adaption_run_meta.json](reports/adaption_run_meta.json)
+- **Run ID:** `03a52922-cad2-4e6a-9f65-6f611204d448` (`Qwen/Qwen3.5-2B`, `instruction`, `1,200` strictly synthetic rows)
+- **Status:** `succeeded` (`1.0 / 2.0` iterations, `download_available: true`, zero errors)
+- **`best_win_rate`:** **`0.9962` (`99.62%`)**
+- **Offline Rules Parser (`rules_v1`):** `≥95%` exact field match on 200-row synthetic sanity check.
+
+### 5.2 Platform Evaluation
+
+#### Blackout Estimator — Held-out `CAL01` (`54, 66`, `neg_weight = 0.25`) — [blackout_cal01_eval.json](reports/blackout_cal01_eval.json)
+| Variant | `active_now` Brier | `affected_now` IoU | `affected_now` Log Loss | `new_30` PR-AUC | `new_60` PR-AUC |
+|---|---:|---:|---:|---:|---:|
+| **A2** (Physics, no obs) | `0.15383` | `0.4310` | `2.20868` | `0.05485` | `0.09510` |
+| **A3** (Estimator, equal trust) | **`0.11691`** | **`0.4782`** | `2.61384` | `0.05800` | **`0.10655`** |
+| **A4** (Estimator + source trust) | `0.13477` | `0.4607` | `3.09841` | **`0.05885`** | `0.10375` |
+
+- Calibrated on `CAL01` fit cutoffs `18, 30, 42` (`base_r0_m_per_min: 8.5`, `burn_duration_steps: 24` in `configs/cal01_fit.yaml`).
+- Negative thermal imbalance diagnosed on fit cutoffs (`8.3%`–`11.9%` positive); `neg_weight = 0.25` raised `A4` IoU from `0.2432` → **`0.4607`** and `A3` from `0.2061` → **`0.4782`**.
+- All forecast identities (`p_new_h == p_affected_h - p_affected_now`, monotone affected) hold (`identities_hold: true`).
+- Frozen blind outputs saved under `reports/blind/BLIND01/` and `reports/blind/BLIND02/` with `manifest.json`.
+
+#### Dispatch Benchmark — `100` Paired Synthetic Seeds — [benchmark_100seeds.json](reports/benchmark_100seeds.json)
+| Strategy | Burned (ha) [95% CI] | Contained / Never | Time (min) | Drops | Travel (km) | vs B0 | `diff vs B2` [95% CI] |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **B0** | `865.66` [788–952] | `0%` / `100%` | `360.0` | `0.00` | `0.00` | Baseline | `+323.54` [256–387] |
+| **B2** | `542.12` [455–653] | `32%` / `68%` | `255.8` | `12.27` | `6.11` | `-37.37%` (`p≈0`) | Baseline |
+| **O1** | **`536.78`** [457–629] | `22%` / `78%` | `293.8` | `12.48` | `6.55` | `-37.99%` (`p≈0`) | `-5.34` [-46.9, +30.0] (`p=0.133`) |
 
 ---
 
-## 9. Data Ingestion, Schema Mapping & Drift Monitoring
+## 6. API Reference (`src/fireline/api/app.py`)
 
-- **Automatic Schema Profiler (`src/fireline/mission/adapter.py`, `src/fireline/scenarios/adapter.py`):**
-  - Accepts `.csv`, `.tsv`, `.json`, `.npy`, `.npz` (plus sandbox safety validation against unsafe filenames/sizes).
-  - Infers canonical column mappings with confidence scores (e.g., `ELEV_FT → elevation`, `WSPD_KMH → wind_speed`, `TEMP_F → temp_c`, `RH_PCT → humidity`), detects units, and flags low-confidence mappings (`< 0.65`) for human confirmation.
-- **Data Cleaning Pipeline:**
-  - Deduplicates timestamps (`keep_latest`), handles missing raster/weather/fuel values, clamps invalid physical values (e.g., `RH_PCT = 150 → valid range`), and writes an audit log (`*_cleaning_log.json`, `*_quality_report.json`).
-- **Drift Detection (`src/fireline/monitoring/drift.py`):**
-  - Computes **Population Stability Index (PSI)** per feature comparing incoming data to the synthetic training baseline (`low`, `moderate`, or `high` drift).
-- **Automated Reporting:**
-  - Generates printable standalone HTML reports (`reports/*_report.html`), CSV KPIs, JSON execution plans, and assumptions markdown files.
-
----
-
-## 10. FastAPI Backend API Reference (`src/fireline/api/app.py`)
-
-| Method & Endpoint | Purpose |
+| Endpoint | Purpose |
 |---|---|
-| `GET /health` | Service health check (`{"status":"ok","offline_ready":true,"version":"0.2.0"}`) |
-| `POST /predict/ignition` | Live calibrated PyTorch `IgnitionMLP` inference with risk tier & local input×gradient contributions |
-| `POST /predict/spread` | Live PyTorch `ResidualSpreadUNet` inference (`+1h/+3h/+6h`) with MC-dropout uncertainty & physics comparison |
-| `POST /simulate` | Runs a full episode for a chosen strategy/seed/max_steps; returns elevation, frames, `unit_frames`, `burning_series`, `burned_series`, and KPIs |
-| `POST /whatif` | Sub-second ensemble fan with wind shift replan marker, `unit_explanations`, and `firebreak_cells` |
-| `GET /evaluate/suite` | Unified dual-evaluation scorecard (`accuracy_eval`, `scenario_benchmark`, `robustness`) |
-| `GET /models` | Raw model evaluation metrics (`reports/model_evaluation_full.json`) |
-| `GET /compare` | Paired strategy benchmark summary with 95% CIs & Wilcoxon p-values |
-| `GET /robustness` | 6-perturbation robustness summary |
-| `GET /pareto` | Fleet size (1–4 units) burned-area Pareto curve |
-| `GET /explain/ignition` | Global first-layer weight magnitude feature importance from `ignition_mlp.pt` |
-| `GET /data/drift` | Offline PSI drift report + data quality summary |
-| `GET /scenarios` | List built-in and imported scenarios |
-| `POST /scenarios/import` | Safely upload & profile a scenario file into `data/imports/` |
-| `POST /scenarios/{id}/confirm` | Confirm schema mapping for a draft scenario |
-| `POST /scenarios/{id}/analyse` | Clean, drift-check, predict, compare B0/B2/O3, and export HTML report |
-| `POST /mission/upload` | Upload organiser mission file into `data/mission/` |
-| `POST /mission/run` | Execute full Mission Day pipeline |
-| `GET /reports/{report_id}` | Serve printable HTML report |
+| `GET /health` | Health check (`{"status":"ok","offline_ready":true,"version":"0.2.0"}`) |
+| `GET /favicon.ico` | Returns `204 No Content` |
+| `GET /blackout/scenarios` | Lists `CAL01`, `BLIND01`, `BLIND02` with available cutoffs |
+| `GET /blackout/forecast/{scenario}/{step}` | Returns 64×64 probability grids, unobserved mask, source trust, and `CAL01` truth |
+| `GET /blackout/export/{scenario}/{step}/geojson` | Exports cells above `min_prob` as GeoJSON `FeatureCollection` |
+| `GET /blackout/eval` | Serves `CAL01` ablations, organiser-data ignition metrics, and 100-seed benchmark |
+| `POST /reports/parse` | Parses radio text message with offline rules reader (`needs_confirmation: true`) |
+| `POST /reports/confirm` | Logs operator-confirmed field report to `reports/confirmed_field_reports.jsonl` |
+| `POST /predict/ignition` | Live calibrated PyTorch `IgnitionMLP` inference + local factor impacts |
+| `POST /predict/spread` | Live PyTorch `ResidualSpreadUNet` inference (`+1h/+3h/+6h`) + MC-dropout uncertainty |
+| `POST /simulate` | Full episode frames, `unit_frames`, `burning_series`, `burned_series`, KPIs |
+| `POST /whatif` | Ensemble fan with wind shift, `unit_explanations`, and `firebreak_cells` |
+| `GET /evaluate/suite`, `/models`, `/compare`, `/robustness`, `/pareto`, `/explain/ignition`, `/data/drift` | Evaluation, attribution, and drift endpoints |
+| `GET/POST /scenarios/*`, `/mission/*`, `/reports/{id}` | Upload, schema confirmation, analysis, and printable HTML reports |
 
 ---
 
-## 11. Web Dashboard Features (`web/src/App.tsx`)
+## 7. UI Theme: Field Console (`docs/UI_THEME.md`)
 
-Offline-first React 18 + TypeScript + Vite light-themed UI (zero external CDNs/fonts) with full dev proxying configured in [vite.config.ts](file:///c:/Users/Kalai/Harbingers/theharbingers/web/vite.config.ts):
-
-1. **Live Predict *(Default Landing Tab)***
-   - **Ignition Risk Studio:** 8 interactive sliders (temperature, humidity, wind speed, fuel moisture, NDVI, slope, distance to road, population) → live probability gauge, risk tier pill, decision verdict, confidence, and signed factor-impact bars.
-   - **Spread Forecast Studio:** wind speed, wind direction, fuel moisture sliders → `+1h / +3h / +6h` tabs, layer switcher (`ML Prob` / `Physics` / `Uncertainty`), heatmap canvas, and U-Net vs. Physics burned-area comparison.
-2. **Simulate**
-   - Strategy selector (`B0`, `B2`, `O1`, `O2`, `O3`), seed selector (`42`, `100`, `777`, `2026`), speed control (`Slow` / `Normal` / `Fast`), Play/Pause/Prev/Next/Reset controls.
-   - Elevation-shaded terrain canvas with **live unit markers** (crew/air circles, bulldozer squares).
-   - Inline SVG **Burned vs. Active Fire** progression chart synced to the current timeline step.
-3. **Scorecard (Dual Eval)**
-   - Toggle between `Both`, `Accuracy Eval`, and `Scenario Eval`.
-   - Accuracy tables for Ignition (3 models) & Spread (horizon tabs `+1h/+3h/+6h`), plus Global Feature Importance bars.
-   - Scenario tables for 5-strategy paired benchmark (95% CIs, containment %, drops, % vs B0), 6-perturbation Robustness Matrix, and Fleet Size Pareto chart.
-4. **What-If**
-   - Wind speed, wind direction, and fuel moisture sliders → ensemble burn-risk heatmap overlaid with **planned dozer firebreak cells** and a live **Unit Dispatch Explanations** table.
-5. **Data & Drift**
-   - Per-feature PSI drift table comparing baseline vs. current mean with status badges and expandable raw JSON.
-6. **Import**
-   - Drag-and-drop scenario uploader (`CSV`/`TSV`/`JSON`/`NPY`/`NPZ`/etc.), schema mapping confirmation table, full analysis trigger, risk heatmap, B0/B2/O3 comparison table, and link to printable HTML report.
+- **Palette (`web/src/styles/tokens.css`):** `#10151B` console bg, `#171D24` panel, `#1F262E` raised panel, `#2A323B` hairline border, `#E8ECEF` primary text, `#8B96A1` secondary text, `#5B6670` caption text, single interrupt accent `#F5B700`.
+- **Map & Unit Semantics:** `#2E3A2E` terrain, `#FF4D1C` active fire, `#4A4A4A` burned, `#3FD2C7` suppressed, `#00C2D1` firebreaks, `#3A4450` diagonal 45° unobserved hatching. Unit shapes: circle `#3FD2C7` (crew/thick-ring engine), triangle `#5AA9FF` (helicopter), square `#F5B700` (bulldozer).
+- **Offline Typography:** System sans & mono stacks only (`tabular-nums`), uppercase tracked micro-labels, corner tick marks on live plates, `ORG`/`BLIND` provenance stamps, and pure black-on-white `@media print`.
+- **Screens:** `Situation` (default), `Forecast`, `Live Predict`, `Response`, `Review`, `What-If`, `Data`, `Import`.
 
 ---
 
-## 12. Repository Structure
+## 8. Key Engineering Notes & Recent Fixes
 
-```text
-theharbingers/
-├── configs/
-│   ├── agents.yaml               # Unit types & starter fleet
-│   ├── data.yaml                 # Grid & cleaning configuration
-│   ├── metrics.yaml              # Evaluation configuration
-│   ├── models.yaml               # PyTorch model hyperparameters
-│   ├── optimiser.yaml            # Assignment & look-ahead settings
-│   ├── sim.yaml                  # Single source of truth physics config
-│   ├── missions/mission_day.yaml
-│   └── scenarios/foreign_api_demo.yaml
-├── data/
-│   ├── 01_raw/                   # Organiser core datasets
-│   ├── 05_hour12_dropzone/       # Hour-12 surprise dropzone
-│   ├── mission/                  # Rehearsal & mission uploads
-│   ├── processed/synthetic/      # Generated NPZ training sets
-│   └── reference/scott_burgan_40.csv
-├── reports/                      # Checkpoints (.pt), metrics (.json/.csv), HTML reports
-├── scripts/                      # Thin CLI entry points (generate, train, eval, benchmark, mission)
-├── src/fireline/
-│   ├── agents/                   # AgentUnit state, capacity, cooldown
-│   ├── api/                      # FastAPI app & Pydantic schemas
-│   ├── data/                     # Loaders, synthetic & cleaning adapters
-│   ├── evaluation/               # Benchmark, robustness, bootstrap CI, Wilcoxon
-│   ├── mission/                  # Mission Day adapter & runner
-│   ├── models/                   # IgnitionMLP, ResidualSpreadUNet, train, calibrate, evaluate, predict, registry
-│   ├── monitoring/               # PSI drift detector
-│   ├── optimisation/             # Strategies (B0-O3), Hungarian assignment, look-ahead, firebreaks
-│   ├── scenarios/                # Upload safety, scenario importer, library, HTML exporter
-│   ├── simulation/               # FireSim physics engine, grid, weather
-│   └── viz/                      # Optional local dashboard helper
-├── tests/                        # 30 pytest unit & API smoke tests
-└── web/                          # React + TypeScript + Vite frontend
-```
+- **Lazy `blackout` import:** `src/fireline/blackout/__init__.py` no longer eagerly imports `evaluate.py` (`scikit-learn`), so FastAPI and `fireline.py blackout` run cleanly in minimal offline environments without `sklearn`.
+- **Border `NaN` fix:** Clamped `src_spd.clamp_min(1e-4)` in `FireSim.compute_ignition_probs` when shifting grid borders.
+- **Root launcher shadowing fix:** `fireline.py` unconditionally places `src/` ahead of repo root on `sys.path` and launches `uvicorn` with `--app-dir src`.
+- **Adaption safety guard:** `src/fireline/integrations/adaption/client.py` reads `ADAPTION_API_KEY` from environment only, refuses to upload `data/01_raw/`, `BLIND01`, `BLIND02`, or `calibration_truth`, and is never called at runtime.
+- **Verification:** **53 / 53 `pytest` tests passed**; `web/dist` builds cleanly in `~1.3s`.
 
 ---
 
-## 13. How to Run, Train, Evaluate & Test
+## 9. How to Run
 
-### 1. Install Dependencies
 ```bash
+# Install
 uv sync --extra ml --extra dev
-cd web && npm install
-```
+cd web && npm install && npm run build && cd ..
 
-### 2. Generate Datasets & Retrain PyTorch Models
-```bash
-uv run python scripts/generate_synthetic.py --episodes 360 --seed 42
-uv run python scripts/train_ignition.py --config configs/models.yaml
-uv run python scripts/train_spread.py --config configs/models.yaml --epochs 24
-uv run python scripts/eval_models.py
-```
+# Run checks & launch unified server (API + built UI on port 8000)
+uv run python fireline.py doctor --json
+uv run python fireline.py start --port 8000
 
-### 3. Run Scenario Benchmark
-```bash
-uv run python scripts/run_benchmark.py --strategies B0,B2,O1,O2,O3 --n-seeds 12 --max-steps 36
-```
-
-### 4. Run Automated Tests & Frontend Build
-```bash
+# Offline mode (after install)
+uv run --offline --no-sync python fireline.py start --port 8000
+uv run --offline --no-sync python fireline.py blackout --scenario BLIND01
+uv run --offline --no-sync python fireline.py parse-report "DRONE_B reports flames at C2015 moving NE, 90%" --json
 uv run pytest
-cd web && npm run build
-```
-
-### 5. Run the Website Locally
-Terminal 1 — FastAPI Backend:
-```bash
-uv run uvicorn fireline.api.app:app --host 127.0.0.1 --port 8000
-```
-Terminal 2 — Vite Frontend:
-```bash
-cd web && npm run dev -- --host 127.0.0.1 --port 5173
-```
-Open `http://127.0.0.1:5173/`.
-
-### 6. Offline Docker Deployment
-```bash
-docker compose -f docker/docker-compose.yml up --build
 ```
 
 ---
 
-## 14. Known Assumptions & Limitations
+## 10. Known Assumptions & Limitations
 
-1. **Synthetic Holdout Metrics:** Current model accuracy (`88.51%` ignition, `96.39%` 6h spread pixel accuracy) is measured on held-out **synthetic** datasets (`is_synthetic_holdout: true`) until real organiser or historical raster data (e.g., WildfireSpreadTS / Next Day Wildfire Spread) is ingested.
-2. **Cellular Automata Physics:** `FireSim` uses a Rothermel-inspired elliptical CA kernel rather than a full coupled fire-atmosphere CFD solver.
-3. **Unit Movement:** Units currently travel via straight-line Euclidean distance with off-road speed proxies and cannot enter burning cells; full road-network routing is a planned extension.
-4. **Compute Budget for Look-Ahead Benchmarks:** `O2`/`O3` run forward rollouts during planning, making CPU-based `100`-seed benchmarks slower than `B0`/`B2`/`O1`; the committed 5-strategy paired benchmark uses `n_seeds = 12`.
+1. `CAL01` is a single labelled Blackout scenario; `BLIND01`/`BLIND02` have no ground-truth labels.
+2. Spread U-Net and 100-seed dispatch benchmarks use synthetic data (`is_synthetic: true`).
+3. `O1 - B2` (`-5.34 ha` on 100 paired seeds) is not statistically significant at `α = 0.05` (`p = 0.133`).
+4. Adaption `Qwen/Qwen3.5-2B` win rate (`0.9962`) is measured on the 1,200-row synthetic radio-report dataset; validate on human-written messages before replacing `rules_v1`.
+5. No additional web datasets were downloaded in the offline sandbox shell (`os error 10013`); all external real-data training uses the 8 uploaded archives in `data/external/`.
+6. Decision support only — not validated for live life-safety use.
+
+
+---
+
+## 11. Post-Audit Updates (`docs/IMPROVEMENT_PLAN.md` Tasks 1–10)
+
+All numbers below come verbatim from saved artifacts under `reports/`:
+
+- **Task 1 & 2 — Hidden-state reconstruction & honest baselines (`reports/blackout_cal01_eval.json`):**
+  - Recovery branch in `src/fireline/blackout/estimator.py` now requires `near > 0.25` in a `5x5` window and `own < 0.10`.
+  - Monotone `prob_floor = 0.01` applied in `src/fireline/blackout/forecast.py` before deriving `p_new_*`.
+  - Pure NumPy scoring in `src/fireline/blackout/evaluate.py` (no `sklearn` runtime dependency).
+  - 5-seed (`42, 1, 2, 3, 4`), `n_members = 64` evaluation on `CAL01` checkpoints `54, 66` (**treated as development data**):
+    - `constant_guess`: `active_now` Brier `0.09040`, `affected_now` IoU `0.0`, `affected_now` Brier `0.44015`, `new_30` PR-AUC `0.11475`, `new_60` PR-AUC `0.21860`.
+    - `A2` (physics-only): `active_now` Brier `0.09406`, `affected_now` IoU `0.17649 ± 0.024`, `affected_now` Brier `0.41652 ± 0.013`, `new_30` PR-AUC `0.05938`, `new_60` PR-AUC `0.09493`.
+    - **`A3` (equal trust — shipped default):** `active_now` Brier `0.09831 ± 0.002`, `affected_now` IoU **`0.53784 ± 0.080`**, `affected_now` Brier **`0.24802 ± 0.038`**, `new_30` PR-AUC `0.07043`, `new_60` PR-AUC `0.12558`.
+    - `A4` (learned trust): `active_now` Brier `0.09768 ± 0.003`, `affected_now` IoU `0.47183 ± 0.080`, `affected_now` Brier `0.27984 ± 0.040`, `new_30` PR-AUC `0.06341`, `new_60` PR-AUC `0.11016`.
+- **Task 3 — Frozen blind forecasts (`v2_post_audit`):**
+  - Pre-audit outputs archived in `reports/blind_v1/`.
+  - Regenerated `reports/blind/BLIND01/` and `reports/blind/BLIND02/` (`variant: "A3"`, `n_members: 96`, `seed: 42`, `config_hash: "f3220d7ccdd3d0eb"`, `git_commit: "66fe298"`).
+- **Task 4 — Real Pareto curve (`reports/pareto_results.json`):**
+  - Removed scaling proxy; `GET /pareto` serves 20 real paired seeds (`O1`, `max_steps = 36`, `is_synthetic: true`): `n=1: 703.1 ha`, `n=2: 637.0 ha`, `n=3: 537.15 ha`, `n=4: 537.15 ha`.
+- **Task 5 — Static hosted fallback:**
+  - Saved JSONs exported to `web/public/demo/`; `ScorecardTab` displays `RECORDED RUN · API OFFLINE` when the API is unavailable.
+- **Task 6 — Green CI & fresh clone:**
+  - `ruff check src tests` passes with 0 errors; `pyproject.toml` sets `pythonpath = ["src"]`; `skipif` guards added for absent local data/artifacts; `.github/workflows/ci.yml` includes `tsc --noEmit` and `vite build`.
+- **Task 7 & 8 — Organiser dispatch & A* routing:**
+  - `src/fireline/data/organiser.py` cleans `core_reference/resources.csv` (`U1`–`U6`), `terrain.csv` (`ft` → `m`, `-999.0` imputed, deduplicated), and `weather.csv` (`km/h` → `m/s`).
+  - `src/fireline/services/dispatch.py` powers both `fireline.py plan` and `GET /blackout/plan/{scenario_id}/{checkpoint}` with `a_star_path`, unreachable-target penalty, and `_downwind_head_bonus`.
+  - `reports/benchmark_organiser.json` (`10` seeds, `max_steps = 18`, `is_synthetic_ignition: true`): `B0 = 127.1 ha`, `B2/O1/O2/O3 = 0.0 ha` (units act immediately at step 0 without multi-step travel ETA delay).
+- **Task 9 — Radio report parser (`rules_v2`):**
+  - Word-boundary regexes prevent `"south"`/`"scout"` matching `"out"`; added negation, `row/col`, multi-cell `cell_ids`, and explicit `state = "unknown"`. `POST /reports/confirm` rejects `"unknown"` and records `available_step`.

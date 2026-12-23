@@ -1,7 +1,7 @@
 scenario_id: foreign_api_demo
 name: Foreign Api Demo
 source_file: data\imports\foreign_api_demo.csv
-generated_at_utc: '2026-12-19T18:40:35Z'
+generated_at_utc: '2026-12-23T10:46:41Z'
 description: Imported scenario from foreign_api_demo.csv
 max_steps: 36
 ignitions:

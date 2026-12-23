@@ -27,7 +27,7 @@ class SyntheticLandscape:
 
     elevation_m: np.ndarray
     slope_deg: np.ndarray
-    fuel_type: np.ndarray        # int32 class ids from config/fuel_models.yaml
+    fuel_type: np.ndarray  # int32 class ids from config/fuel_models.yaml
     fuel_density: np.ndarray
     fuel_moisture: np.ndarray
     wind_u_mps: np.ndarray
@@ -134,7 +134,9 @@ def generate_scenario(
     rh = float(weather_cfg.get("relative_humidity_pct", 28.0))
     base_moisture = np.clip(0.06 + (rh / 100.0) * 0.28, 0.05, 0.35)
     moisture_noise = _fbm_noise(rng, (h, w))
-    fuel_moisture = np.clip(base_moisture + 0.14 * (moisture_noise - 0.5) - 0.04 * (elev_norm - 0.5), 0.04, 0.45).astype(np.float32)
+    fuel_moisture = np.clip(
+        base_moisture + 0.14 * (moisture_noise - 0.5) - 0.04 * (elev_norm - 0.5), 0.04, 0.45
+    ).astype(np.float32)
     # Wet margin adjacent to non-burnable stream
     stream_wet = gaussian_filter((fuel_type == 0).astype(np.float32), sigma=1.6)
     fuel_moisture = np.clip(fuel_moisture + 0.14 * stream_wet, 0.04, 0.55).astype(np.float32)
@@ -159,7 +161,9 @@ def generate_scenario(
     # 6. Static ignition-risk prior (combines fuel load, dryness, and slope)
     dryness = np.clip(1.0 - fuel_moisture / 0.38, 0.0, 1.0)
     slope_norm = np.clip(slope_deg / 35.0, 0.0, 1.0)
-    ignition_risk = np.clip(0.45 * fuel_density + 0.40 * dryness + 0.15 * slope_norm, 0.0, 1.0).astype(np.float32)
+    ignition_risk = np.clip(
+        0.45 * fuel_density + 0.40 * dryness + 0.15 * slope_norm, 0.0, 1.0
+    ).astype(np.float32)
     ignition_risk[fuel_type == 0] = 0.0
 
     return SyntheticLandscape(

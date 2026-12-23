@@ -2,7 +2,13 @@
 
 import numpy as np
 
-from fireline.simulation.physics import BURNING, UNBURNED, PhysicsParams, compute_spread_probabilities, step_spread
+from fireline.simulation.physics import (
+    BURNING,
+    UNBURNED,
+    PhysicsParams,
+    compute_spread_probabilities,
+    step_spread,
+)
 
 
 def _flat_landscape(shape=(32, 32), elev=1000.0, fuel=0.8, moisture=0.10):
@@ -43,7 +49,9 @@ def test_non_burnable_and_saturated_cells_do_not_ignite():
     wu = np.full(state.shape, 5.0, dtype=np.float32)
     wv = np.zeros(state.shape, dtype=np.float32)
     rng = np.random.default_rng(7)
-    next_state, _, _, probs = step_spread(state, intensity, burn_age, elev, fuel, moist, wu, wv, rng)
+    next_state, _, _, probs = step_spread(
+        state, intensity, burn_age, elev, fuel, moist, wu, wv, rng
+    )
     assert float(probs.max()) == 0.0
     assert int((next_state == BURNING).sum()) == 1
 
@@ -52,7 +60,11 @@ def test_step_spread_is_deterministic_with_seed():
     args = _flat_landscape()
     wu = np.full(args[0].shape, 5.0, dtype=np.float32)
     wv = np.full(args[0].shape, 2.0, dtype=np.float32)
-    s1, _, _, p1 = step_spread(*args[:3], *args[3:], wu, wv, np.random.default_rng(123), params=PhysicsParams())
-    s2, _, _, p2 = step_spread(*args[:3], *args[3:], wu, wv, np.random.default_rng(123), params=PhysicsParams())
+    s1, _, _, p1 = step_spread(
+        *args[:3], *args[3:], wu, wv, np.random.default_rng(123), params=PhysicsParams()
+    )
+    s2, _, _, p2 = step_spread(
+        *args[:3], *args[3:], wu, wv, np.random.default_rng(123), params=PhysicsParams()
+    )
     assert np.array_equal(s1, s2)
     assert np.allclose(p1, p2)

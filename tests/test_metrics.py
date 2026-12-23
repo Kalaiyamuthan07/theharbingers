@@ -11,7 +11,14 @@ def test_scorecard_contains_all_evaluation_sections():
     cfg = load_scenario(DEFAULT_SCENARIO_CONFIG)
     landscape = generate_scenario(cfg, seed=42)
     base = run_simulation(landscape, cfg, strategy="baseline", steps=20, seed=42)
-    opt = run_simulation(landscape, cfg, strategy="greedy_optimised", coordinator=GreedyCoordinator(), steps=20, seed=42)
+    opt = run_simulation(
+        landscape,
+        cfg,
+        strategy="greedy_optimised",
+        coordinator=GreedyCoordinator(),
+        steps=20,
+        seed=42,
+    )
 
     bm = compute_run_metrics(base)
     om = compute_run_metrics(opt)

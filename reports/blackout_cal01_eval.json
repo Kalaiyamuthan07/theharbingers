@@ -9,7 +9,16 @@
     54,
     66
   ],
-  "n_members": 96,
+  "seeds": [
+    42,
+    1,
+    2,
+    3,
+    4
+  ],
+  "n_members": 64,
+  "prob_floor": 0.01,
+  "neg_weight": 0.25,
   "sim_config": "configs/cal01_fit.yaml",
   "learned_source_reliability": {
     "DRONE_A": {
@@ -41,343 +50,195 @@
       "flagged_count": 6
     }
   },
+  "constant_guess": {
+    "active_now": {
+      "brier": 0.0904,
+      "log_loss": 0.33747,
+      "pr_auc": 0.13525,
+      "iou": 0.0
+    },
+    "affected_now": {
+      "brier": 0.44015,
+      "log_loss": 1.18679,
+      "pr_auc": 0.5251,
+      "iou": 0.0
+    },
+    "new_30": {
+      "brier": 0.05436,
+      "log_loss": 0.22517,
+      "pr_auc": 0.11475,
+      "iou": 0.0
+    },
+    "new_60": {
+      "brier": 0.09213,
+      "log_loss": 0.33489,
+      "pr_auc": 0.2186,
+      "iou": 0.0
+    }
+  },
   "variants": {
     "A2": {
       "mean": {
         "active_now": {
-          "brier": 0.15383,
-          "log_loss": 0.82677,
-          "pr_auc": 0.11795,
-          "iou": 0.09285
+          "brier": 0.09406,
+          "log_loss": 0.40985,
+          "pr_auc": 0.10539,
+          "iou": 0.0
         },
         "affected_now": {
-          "brier": 0.29938,
-          "log_loss": 2.20868,
-          "pr_auc": 0.79895,
-          "iou": 0.431
+          "brier": 0.41652,
+          "log_loss": 1.51927,
+          "pr_auc": 0.79523,
+          "iou": 0.17649
         },
         "new_30": {
-          "brier": 0.05729,
-          "log_loss": 0.54601,
-          "pr_auc": 0.05485,
+          "brier": 0.05658,
+          "log_loss": 0.64741,
+          "pr_auc": 0.05938,
           "iou": 0.0
         },
         "new_60": {
-          "brier": 0.10176,
-          "log_loss": 0.83938,
-          "pr_auc": 0.0951,
+          "brier": 0.09966,
+          "log_loss": 1.06064,
+          "pr_auc": 0.09493,
           "iou": 0.0
         }
       },
-      "by_checkpoint": {
-        "54": {
-          "summary": {
-            "scenario_id": "CAL01",
-            "checkpoint": 54,
-            "variant": "A2",
-            "expected_active_now_ha": 782.23,
-            "expected_affected_now_ha": 1144.98,
-            "expected_new_30_ha": 112.76,
-            "expected_new_60_ha": 220.46,
-            "n_observed_cells": 3061,
-            "n_unobserved_cells": 1035,
-            "mean_ess": 96.0,
-            "identities_hold": true
-          },
-          "metrics": {
-            "active_now": {
-              "brier": 0.15883,
-              "log_loss": 0.88525,
-              "pr_auc": 0.1313,
-              "iou": 0.1261
-            },
-            "affected_now": {
-              "brier": 0.30012,
-              "log_loss": 2.1318,
-              "pr_auc": 0.6924,
-              "iou": 0.3607
-            },
-            "new_30": {
-              "brier": 0.0559,
-              "log_loss": 0.55349,
-              "pr_auc": 0.0512,
-              "iou": 0.0
-            },
-            "new_60": {
-              "brier": 0.10427,
-              "log_loss": 0.87491,
-              "pr_auc": 0.0967,
-              "iou": 0.0
-            }
-          }
+      "std": {
+        "active_now": {
+          "brier": 0.00024,
+          "log_loss": 0.00368,
+          "pr_auc": 0.00341,
+          "iou": 0.0
         },
-        "66": {
-          "summary": {
-            "scenario_id": "CAL01",
-            "checkpoint": 66,
-            "variant": "A2",
-            "expected_active_now_ha": 812.75,
-            "expected_affected_now_ha": 1562.15,
-            "expected_new_30_ha": 85.89,
-            "expected_new_60_ha": 161.81,
-            "n_observed_cells": 3277,
-            "n_unobserved_cells": 819,
-            "mean_ess": 96.0,
-            "identities_hold": true
-          },
-          "metrics": {
-            "active_now": {
-              "brier": 0.14884,
-              "log_loss": 0.76829,
-              "pr_auc": 0.1046,
-              "iou": 0.0596
-            },
-            "affected_now": {
-              "brier": 0.29864,
-              "log_loss": 2.28555,
-              "pr_auc": 0.9055,
-              "iou": 0.5013
-            },
-            "new_30": {
-              "brier": 0.05867,
-              "log_loss": 0.53852,
-              "pr_auc": 0.0585,
-              "iou": 0.0
-            },
-            "new_60": {
-              "brier": 0.09925,
-              "log_loss": 0.80385,
-              "pr_auc": 0.0935,
-              "iou": 0.0
-            }
-          }
+        "affected_now": {
+          "brier": 0.0128,
+          "log_loss": 0.06428,
+          "pr_auc": 0.00424,
+          "iou": 0.0236
+        },
+        "new_30": {
+          "brier": 0.0001,
+          "log_loss": 0.02339,
+          "pr_auc": 0.00369,
+          "iou": 0.0
+        },
+        "new_60": {
+          "brier": 0.00026,
+          "log_loss": 0.04793,
+          "pr_auc": 0.00306,
+          "iou": 0.0
         }
       }
     },
     "A3": {
       "mean": {
         "active_now": {
-          "brier": 0.11691,
-          "log_loss": 0.70432,
-          "pr_auc": 0.12875,
-          "iou": 0.0427
+          "brier": 0.09831,
+          "log_loss": 0.39927,
+          "pr_auc": 0.12904,
+          "iou": 0.03334
         },
         "affected_now": {
-          "brier": 0.34151,
-          "log_loss": 2.61384,
-          "pr_auc": 0.71225,
-          "iou": 0.4782
+          "brier": 0.24802,
+          "log_loss": 0.9394,
+          "pr_auc": 0.80422,
+          "iou": 0.53784
         },
         "new_30": {
-          "brier": 0.05707,
-          "log_loss": 0.7281,
-          "pr_auc": 0.058,
-          "iou": 0.0
+          "brier": 0.05799,
+          "log_loss": 0.55705,
+          "pr_auc": 0.07043,
+          "iou": 0.00198
         },
         "new_60": {
-          "brier": 0.10092,
-          "log_loss": 1.24674,
-          "pr_auc": 0.10655,
-          "iou": 0.0
+          "brier": 0.1033,
+          "log_loss": 0.86089,
+          "pr_auc": 0.12558,
+          "iou": 0.02103
         }
       },
-      "by_checkpoint": {
-        "54": {
-          "summary": {
-            "scenario_id": "CAL01",
-            "checkpoint": 54,
-            "variant": "A3",
-            "expected_active_now_ha": 668.75,
-            "expected_affected_now_ha": 2350.87,
-            "expected_new_30_ha": 23.12,
-            "expected_new_60_ha": 37.96,
-            "n_observed_cells": 3061,
-            "n_unobserved_cells": 1035,
-            "mean_ess": 67.55,
-            "identities_hold": true
-          },
-          "metrics": {
-            "active_now": {
-              "brier": 0.13927,
-              "log_loss": 0.66458,
-              "pr_auc": 0.1053,
-              "iou": 0.0531
-            },
-            "affected_now": {
-              "brier": 0.39263,
-              "log_loss": 3.04422,
-              "pr_auc": 0.6155,
-              "iou": 0.4127
-            },
-            "new_30": {
-              "brier": 0.05515,
-              "log_loss": 0.68326,
-              "pr_auc": 0.0542,
-              "iou": 0.0
-            },
-            "new_60": {
-              "brier": 0.1025,
-              "log_loss": 1.22696,
-              "pr_auc": 0.1009,
-              "iou": 0.0
-            }
-          }
+      "std": {
+        "active_now": {
+          "brier": 0.002,
+          "log_loss": 0.00517,
+          "pr_auc": 0.01698,
+          "iou": 0.03151
         },
-        "66": {
-          "summary": {
-            "scenario_id": "CAL01",
-            "checkpoint": 66,
-            "variant": "A3",
-            "expected_active_now_ha": 247.98,
-            "expected_affected_now_ha": 2695.64,
-            "expected_new_30_ha": 3.59,
-            "expected_new_60_ha": 6.81,
-            "n_observed_cells": 3277,
-            "n_unobserved_cells": 819,
-            "mean_ess": 66.68,
-            "identities_hold": true
-          },
-          "metrics": {
-            "active_now": {
-              "brier": 0.09455,
-              "log_loss": 0.74406,
-              "pr_auc": 0.1522,
-              "iou": 0.0323
-            },
-            "affected_now": {
-              "brier": 0.29038,
-              "log_loss": 2.18347,
-              "pr_auc": 0.809,
-              "iou": 0.5437
-            },
-            "new_30": {
-              "brier": 0.05899,
-              "log_loss": 0.77294,
-              "pr_auc": 0.0618,
-              "iou": 0.0
-            },
-            "new_60": {
-              "brier": 0.09934,
-              "log_loss": 1.26652,
-              "pr_auc": 0.1122,
-              "iou": 0.0
-            }
-          }
+        "affected_now": {
+          "brier": 0.03791,
+          "log_loss": 0.14102,
+          "pr_auc": 0.01303,
+          "iou": 0.08045
+        },
+        "new_30": {
+          "brier": 0.00081,
+          "log_loss": 0.01601,
+          "pr_auc": 0.01242,
+          "iou": 0.0025
+        },
+        "new_60": {
+          "brier": 0.00217,
+          "log_loss": 0.04004,
+          "pr_auc": 0.0242,
+          "iou": 0.02128
         }
       }
     },
     "A4": {
       "mean": {
         "active_now": {
-          "brier": 0.13477,
-          "log_loss": 0.81224,
-          "pr_auc": 0.1108,
-          "iou": 0.0612
+          "brier": 0.09768,
+          "log_loss": 0.40554,
+          "pr_auc": 0.11946,
+          "iou": 0.02205
         },
         "affected_now": {
-          "brier": 0.3618,
-          "log_loss": 3.09841,
-          "pr_auc": 0.7098,
-          "iou": 0.4607
+          "brier": 0.27984,
+          "log_loss": 1.05799,
+          "pr_auc": 0.80723,
+          "iou": 0.47183
         },
         "new_30": {
-          "brier": 0.05728,
-          "log_loss": 0.71573,
-          "pr_auc": 0.05885,
-          "iou": 0.0
+          "brier": 0.05779,
+          "log_loss": 0.57286,
+          "pr_auc": 0.06341,
+          "iou": 0.00041
         },
         "new_60": {
-          "brier": 0.10137,
-          "log_loss": 1.19642,
-          "pr_auc": 0.10375,
-          "iou": 0.0
+          "brier": 0.10328,
+          "log_loss": 0.90841,
+          "pr_auc": 0.11016,
+          "iou": 0.00733
         }
       },
-      "by_checkpoint": {
-        "54": {
-          "summary": {
-            "scenario_id": "CAL01",
-            "checkpoint": 54,
-            "variant": "A4",
-            "expected_active_now_ha": 701.48,
-            "expected_affected_now_ha": 2102.72,
-            "expected_new_30_ha": 40.62,
-            "expected_new_60_ha": 67.44,
-            "n_observed_cells": 3061,
-            "n_unobserved_cells": 1035,
-            "mean_ess": 67.37,
-            "identities_hold": true
-          },
-          "metrics": {
-            "active_now": {
-              "brier": 0.15296,
-              "log_loss": 0.79036,
-              "pr_auc": 0.1047,
-              "iou": 0.0581
-            },
-            "affected_now": {
-              "brier": 0.36599,
-              "log_loss": 3.05852,
-              "pr_auc": 0.6106,
-              "iou": 0.4026
-            },
-            "new_30": {
-              "brier": 0.05575,
-              "log_loss": 0.68667,
-              "pr_auc": 0.0526,
-              "iou": 0.0
-            },
-            "new_60": {
-              "brier": 0.10366,
-              "log_loss": 1.20686,
-              "pr_auc": 0.0987,
-              "iou": 0.0
-            }
-          }
+      "std": {
+        "active_now": {
+          "brier": 0.00316,
+          "log_loss": 0.01546,
+          "pr_auc": 0.01315,
+          "iou": 0.01819
         },
-        "66": {
-          "summary": {
-            "scenario_id": "CAL01",
-            "checkpoint": 66,
-            "variant": "A4",
-            "expected_active_now_ha": 363.42,
-            "expected_affected_now_ha": 2288.21,
-            "expected_new_30_ha": 9.98,
-            "expected_new_60_ha": 17.03,
-            "n_observed_cells": 3277,
-            "n_unobserved_cells": 819,
-            "mean_ess": 66.49,
-            "identities_hold": true
-          },
-          "metrics": {
-            "active_now": {
-              "brier": 0.11658,
-              "log_loss": 0.83413,
-              "pr_auc": 0.1169,
-              "iou": 0.0643
-            },
-            "affected_now": {
-              "brier": 0.35762,
-              "log_loss": 3.1383,
-              "pr_auc": 0.809,
-              "iou": 0.5188
-            },
-            "new_30": {
-              "brier": 0.05881,
-              "log_loss": 0.74479,
-              "pr_auc": 0.0651,
-              "iou": 0.0
-            },
-            "new_60": {
-              "brier": 0.09907,
-              "log_loss": 1.18598,
-              "pr_auc": 0.1088,
-              "iou": 0.0
-            }
-          }
+        "affected_now": {
+          "brier": 0.04042,
+          "log_loss": 0.15228,
+          "pr_auc": 0.01349,
+          "iou": 0.07956
+        },
+        "new_30": {
+          "brier": 0.00086,
+          "log_loss": 0.0438,
+          "pr_auc": 0.00777,
+          "iou": 0.00082
+        },
+        "new_60": {
+          "brier": 0.00306,
+          "log_loss": 0.10008,
+          "pr_auc": 0.01602,
+          "iou": 0.00485
         }
       }
     }
   },
-  "note": "CAL01 is a single labelled scenario; checkpoints 54 and 66 are strictly held out from calibration and reliability fitting."
+  "note": "CAL01 checkpoints 54 and 66 are treated as development data."
 }

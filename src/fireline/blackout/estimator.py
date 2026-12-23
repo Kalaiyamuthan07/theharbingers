@@ -39,10 +39,10 @@ class EnsembleEstimate:
     checkpoint: int
     n_members: int
     batch: SimBatchState
-    weights: torch.Tensor               # [N], sums to 1
-    ess_log: list[dict[str, float]]     # per-step ESS and resampling flag
-    observed_count: np.ndarray          # [64, 64] count of valid visible thermal obs
-    last_seen_step: np.ndarray          # [64, 64] most recent event_step (-1 if never)
+    weights: torch.Tensor  # [N], sums to 1
+    ess_log: list[dict[str, float]]  # per-step ESS and resampling flag
+    observed_count: np.ndarray  # [64, 64] count of valid visible thermal obs
+    last_seen_step: np.ndarray  # [64, 64] most recent event_step (-1 if never)
     flag_summary: dict[str, Any]
     packet_ids_used: list[str]
     source_stats: dict[str, SourceStats]
@@ -89,18 +89,40 @@ def _init_ensemble_batch(
 ) -> tuple[SimBatchState, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Initialize `[N, 64, 64]` particles with parameter spread around terrain/weather priors."""
     ir, ic = cell_id_to_rc(ignition_cell)
-    elev = torch.from_numpy(terrain["elevation_m"]).to(device).unsqueeze(0).expand(n_members, -1, -1).clone()
-    fuel = torch.from_numpy(terrain["fuel_density"]).to(device).unsqueeze(0).expand(n_members, -1, -1).clone()
-    base_moist = torch.from_numpy(terrain["fuel_moisture"]).to(device).unsqueeze(0).expand(n_members, -1, -1).clone()
-    burnable = torch.from_numpy(terrain["burnable"]).to(device).unsqueeze(0).expand(n_members, -1, -1)
+    elev = (
+        torch.from_numpy(terrain["elevation_m"])
+        .to(device)
+        .unsqueeze(0)
+        .expand(n_members, -1, -1)
+        .clone()
+    )
+    fuel = (
+        torch.from_numpy(terrain["fuel_density"])
+        .to(device)
+        .unsqueeze(0)
+        .expand(n_members, -1, -1)
+        .clone()
+    )
+    base_moist = (
+        torch.from_numpy(terrain["fuel_moisture"])
+        .to(device)
+        .unsqueeze(0)
+        .expand(n_members, -1, -1)
+        .clone()
+    )
+    burnable = (
+        torch.from_numpy(terrain["burnable"]).to(device).unsqueeze(0).expand(n_members, -1, -1)
+    )
 
     state = torch.full((n_members, 64, 64), UNBURNED, dtype=torch.long, device=device)
     state[~burnable] = NONFUEL
     state[:, ir, ic] = BURNING
 
     # Per-member parameter diversity
-    spread_mult = (0.70 + 0.60 * torch.rand(n_members, generator=gen, device=device)).clamp(0.4, 1.8)
-    moist_scale = (0.85 + 0.30 * torch.rand((n_members, 1, 1), generator=gen, device=device))
+    spread_mult = (0.70 + 0.60 * torch.rand(n_members, generator=gen, device=device)).clamp(
+        0.4, 1.8
+    )
+    moist_scale = 0.85 + 0.30 * torch.rand((n_members, 1, 1), generator=gen, device=device)
     fuel_moisture = (base_moist * moist_scale).clamp(0.03, 0.45)
     ws_jitter = torch.randn((n_members, 1, 1), generator=gen, device=device) * 1.2
     wd_jitter = torch.randn((n_members, 1, 1), generator=gen, device=device) * 12.0
@@ -144,7 +166,9 @@ def run_ensemble_estimator(
 
     if source_stats is None:
         source_stats = default_equal_reliability()
-    stats_fallback = SourceStats("DEFAULT", false_alarm_rate=0.12, miss_rate=0.18, n_obs=0, flagged_count=0)
+    stats_fallback = SourceStats(
+        "DEFAULT", false_alarm_rate=0.12, miss_rate=0.18, n_obs=0, flagged_count=0
+    )
 
     # Group valid thermal packets by event_step (ignore packets beyond checkpoint)
     by_step: dict[int, list[ThermalPacket]] = {}
@@ -196,32 +220,41 @@ def run_ensemble_estimator(
                 obs_pos = (p.thermal_value or 0.0) >= thermal_threshold
                 pred_pos = burning_grid[:, p.row, p.col]
 
-                # Recovery: if a high-confidence report sees fire where <10% of members do, ignite 25%
-                if obs_pos and (p.thermal_value or 0.0) >= 0.70 and p.quality_hint >= 0.75:
-                    if burnable_mask[p.row, p.col] and float(active_grid[:, p.row, p.col].float().mean()) < 0.10:
-                        k_ignite = max(1, n_members // 4)
-                        idx_ig = torch.randperm(n_members, generator=gen, device=sim.device)[:k_ignite]
-                        batch.state[idx_ig, p.row, p.col] = BURNING
-                        batch.burn_age[idx_ig, p.row, p.col] = 0
-                        burning_grid = batch.state == BURNING
-                        pred_pos = burning_grid[:, p.row, p.col]
+                # Recovery: only inject fire adjacent to fire some particles already have,
+                # so isolated sensor false positives cannot seed speckle fires across the map.
+                if (
+                    obs_pos
+                    and (p.thermal_value or 0.0) >= 0.70
+                    and p.quality_hint >= 0.75
+                    and burnable_mask[p.row, p.col]
+                ):
+                    own = float(active_grid[:, p.row, p.col].float().mean())
+                    if own < 0.10:
+                        rows = slice(max(0, p.row - 2), p.row + 3)
+                        cols = slice(max(0, p.col - 2), p.col + 3)
+                        near = float(active_grid[:, rows, cols].flatten(1).any(1).float().mean())
+                        if near > 0.25:
+                            k_ignite = max(1, n_members // 4)
+                            idx_ig = torch.randperm(n_members, generator=gen, device=sim.device)[
+                                :k_ignite
+                            ]
+                            batch.state[idx_ig, p.row, p.col] = BURNING
+                            batch.burn_age[idx_ig, p.row, p.col] = 0
+                            burning_grid = batch.state == BURNING
+                            active_grid = (batch.state == BURNING) | (batch.state == BURNED)
+                            pred_pos = burning_grid[:, p.row, p.col]
 
-                if obs_pos:
-                    ll = torch.where(
-                        pred_pos,
-                        torch.full_like(log_lik, float(np.log(1.0 - miss))),
-                        torch.full_like(log_lik, float(np.log(fa))),
-                    )
-                else:
-                    ll = torch.where(
-                        pred_pos,
-                        torch.full_like(log_lik, float(np.log(miss))),
-                        torch.full_like(log_lik, float(np.log(1.0 - fa))),
-                    )
                 # Tempered likelihood prevents single-particle weight collapse on 4,096 cells;
-                # neg_weight counterbalances the ~9:1 negative-to-positive thermal observation ratio.
+                # neg_weight offsets the ~9:1 negative-to-positive thermal observation ratio.
                 obs_w = 1.0 if obs_pos else float(neg_weight)
-                log_lik = log_lik + temper * obs_w * max(0.25, p.quality_hint) * ll
+                scale = temper * obs_w * max(0.25, p.quality_hint)
+                if obs_pos:
+                    log_hit = float(np.log(1.0 - miss))
+                    log_miss = float(np.log(fa))
+                else:
+                    log_hit = float(np.log(miss))
+                    log_miss = float(np.log(1.0 - fa))
+                log_lik.add_(torch.where(pred_pos, log_hit, log_miss), alpha=scale)
 
             log_w = log_w + log_lik
             log_w = log_w - torch.logsumexp(log_w, dim=0)
@@ -230,21 +263,27 @@ def run_ensemble_estimator(
             ess = float(1.0 / torch.sum(weights * weights).clamp_min(1e-12).item())
             if ess < 0.5 * n_members:
                 idx = _systematic_resample(weights, gen)
+                m_jitter = torch.randn((n_members, 1, 1), generator=gen, device=sim.device) * 0.008
+                sm_jitter = torch.randn(n_members, generator=gen, device=sim.device) * 0.04
                 batch = SimBatchState(
                     state=batch.state[idx].clone(),
                     burn_age=batch.burn_age[idx].clone(),
                     elevation=batch.elevation[idx].clone(),
                     fuel_density=batch.fuel_density[idx].clone(),
-                    fuel_moisture=(batch.fuel_moisture[idx] + torch.randn((n_members, 1, 1), generator=gen, device=sim.device) * 0.008).clamp(0.03, 0.45),
+                    fuel_moisture=(batch.fuel_moisture[idx] + m_jitter).clamp(0.03, 0.45),
                     wind_speed=batch.wind_speed[idx].clone(),
                     wind_dir_from=batch.wind_dir_from[idx].clone(),
                     suppression_timer=batch.suppression_timer[idx].clone(),
-                    spread_multiplier=(spread_mult[idx] * (1.0 + torch.randn(n_members, generator=gen, device=sim.device) * 0.04)).clamp(0.35, 2.0),
+                    spread_multiplier=(spread_mult[idx] * (1.0 + sm_jitter)).clamp(0.35, 2.0),
                 )
                 spread_mult = batch.spread_multiplier
-                ws_bias = ws_bias[idx] + torch.randn((n_members, 1, 1), generator=gen, device=sim.device) * 0.25
-                wd_bias = wd_bias[idx] + torch.randn((n_members, 1, 1), generator=gen, device=sim.device) * 3.0
-                weights = torch.full((n_members,), 1.0 / n_members, dtype=torch.float32, device=sim.device)
+                ws_j = torch.randn((n_members, 1, 1), generator=gen, device=sim.device) * 0.25
+                wd_j = torch.randn((n_members, 1, 1), generator=gen, device=sim.device) * 3.0
+                ws_bias = ws_bias[idx] + ws_j
+                wd_bias = wd_bias[idx] + wd_j
+                weights = torch.full(
+                    (n_members,), 1.0 / n_members, dtype=torch.float32, device=sim.device
+                )
                 resampled = 1.0
         else:
             ess = float(1.0 / torch.sum(weights * weights).clamp_min(1e-12).item())

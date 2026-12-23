@@ -39,37 +39,38 @@ function drawGrid(
     for (let c = 0; c < w; c++) {
       if (mode === "prob") {
         const p = Math.max(0, Math.min(1, grid[r][c]));
-        const red = Math.round(241 + (185 - 241) * p);
-        const green = Math.round(245 + (45 - 245) * p);
-        const blue = Math.round(249 + (12 - 249) * p);
+        const red = Math.round(23 + (255 - 23) * p);
+        const green = Math.round(29 + (77 - 29) * p);
+        const blue = Math.round(36 + (28 - 36) * p);
         ctx.fillStyle = `rgb(${red},${green},${blue})`;
       } else if (mode === "unc") {
         const p = Math.max(0, Math.min(1, grid[r][c] * 3.0));
-        const red = Math.round(241 + (109 - 241) * p);
-        const green = Math.round(245 + (40 - 245) * p);
-        const blue = Math.round(249 + (217 - 249) * p);
+        const red = Math.round(23 + (245 - 23) * p);
+        const green = Math.round(29 + (183 - 29) * p);
+        const blue = Math.round(36 + (0 - 36) * p);
         ctx.fillStyle = `rgb(${red},${green},${blue})`;
       } else {
         const st = grid[r][c];
         const shade = elev
-          ? Math.max(0, Math.min(28, Math.round(((elev[r][c] - 1600) / 700) * 28)))
+          ? Math.max(0, Math.min(26, Math.round(((elev[r][c] - 1600) / 700) * 26)))
           : 0;
-        if (st === 1) ctx.fillStyle = "#ea580c";
-        else if (st === 2) ctx.fillStyle = "#475569";
-        else if (st === 3) ctx.fillStyle = "#0284c7";
-        else if (st === 4) ctx.fillStyle = "#ca8a04";
-        else ctx.fillStyle = `rgb(${214 - shade},${228 - shade},${212 - shade})`;
+        if (st === 1) ctx.fillStyle = "#ff4d1c";
+        else if (st === 2) ctx.fillStyle = "#4a4a4a";
+        else if (st === 3) ctx.fillStyle = "#3fd2c7";
+        else if (st === 4) ctx.fillStyle = "#00c2d1";
+        else ctx.fillStyle = `rgb(${38 + shade},${50 + shade},${38 + shade})`;
       }
       ctx.fillRect(c * s, r * s, s, s);
     }
   }
 
   if (overlayCells && overlayCells.length > 0) {
-    ctx.fillStyle = "#eab308";
+    ctx.strokeStyle = "#00c2d1";
+    ctx.lineWidth = 1.5;
     for (const [rr, cc] of overlayCells) {
       const dr = Math.floor(rr / 2);
       const dc = Math.floor(cc / 2);
-      ctx.fillRect(dc * s, dr * s, s, s);
+      ctx.strokeRect(dc * s + 1, dr * s + 1, s - 2, s - 2);
     }
   }
 
@@ -79,17 +80,27 @@ function drawGrid(
       const y = u.r * s + s * 0.5;
       ctx.beginPath();
       if (u.type === "bulldozer") {
-        ctx.fillStyle = "#d97706";
+        ctx.fillStyle = "#f5b700";
         ctx.fillRect(x - 5, y - 5, 10, 10);
-        ctx.strokeStyle = "#ffffff";
+        ctx.strokeStyle = "#10151b";
         ctx.lineWidth = 1.5;
         ctx.strokeRect(x - 5, y - 5, 10, 10);
+      } else if (u.type === "helicopter") {
+        ctx.moveTo(x, y - 6);
+        ctx.lineTo(x + 6, y + 5);
+        ctx.lineTo(x - 6, y + 5);
+        ctx.closePath();
+        ctx.fillStyle = "#5aa9ff";
+        ctx.fill();
+        ctx.strokeStyle = "#10151b";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
       } else {
         ctx.arc(x, y, 5, 0, Math.PI * 2);
-        ctx.fillStyle = "#0369a1";
+        ctx.fillStyle = "#3fd2c7";
         ctx.fill();
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = u.type === "engine" ? "#e8ecef" : "#10151b";
+        ctx.lineWidth = u.type === "engine" ? 2.2 : 1.4;
         ctx.stroke();
       }
     }
@@ -104,10 +115,10 @@ function tierPillClass(tier: string): string {
 }
 
 function gaugeColor(prob: number): string {
-  if (prob >= 0.78) return "#b91c1c";
-  if (prob >= 0.55) return "#c2410c";
-  if (prob >= 0.30) return "#ca8a04";
-  return "#047857";
+  if (prob >= 0.78) return "#ff3b3b";
+  if (prob >= 0.55) return "#ff7a1a";
+  if (prob >= 0.30) return "#f5b700";
+  return "#35c772";
 }
 
 interface IgnitionPred {
@@ -674,17 +685,60 @@ interface SuiteData {
   };
 }
 
+async function fetchJsonWithFallback<T>(
+  apiUrl: string,
+  demoUrl: string
+): Promise<{ data: T; isDemo: boolean }> {
+  try {
+    const r = await fetch(apiUrl);
+    const ct = r.headers.get("content-type") ?? "";
+    if (r.ok && ct.includes("application/json")) {
+      return { data: (await r.json()) as T, isDemo: false };
+    }
+  } catch {
+    // Fall through to static recorded run.
+  }
+  const dr = await fetch(demoUrl);
+  if (!dr.ok) {
+    throw new Error(`Neither ${apiUrl} nor ${demoUrl} returned JSON`);
+  }
+  return { data: (await dr.json()) as T, isDemo: true };
+}
+
 function ScorecardTab() {
   const [suite, setSuite] = useState<SuiteData | null>(null);
   const [pareto, setPareto] = useState<{ n_units: number; burned_area_ha: number }[]>([]);
   const [explain, setExplain] = useState<{ feature: string; importance: number }[]>([]);
   const [view, setView] = useState<"all" | "accuracy" | "scenarios">("all");
   const [horizon, setHorizon] = useState<"1h" | "3h" | "6h">("6h");
+  const [demoMode, setDemoMode] = useState(false);
 
   useEffect(() => {
-    void fetch("/evaluate/suite").then((r) => r.json()).then(setSuite).catch(() => {});
-    void fetch("/pareto").then((r) => r.json()).then((b) => setPareto(b.curve ?? [])).catch(() => {});
-    void fetch("/explain/ignition").then((r) => r.json()).then((b) => setExplain(b.importances ?? [])).catch(() => {});
+    void fetchJsonWithFallback<SuiteData>("/evaluate/suite", "/demo/eval_suite.json")
+      .then(({ data, isDemo }) => {
+        setSuite(data);
+        if (isDemo) setDemoMode(true);
+      })
+      .catch(() => {});
+    void fetchJsonWithFallback<{ curve?: { n_units: number; burned_area_ha: number }[] }>(
+      "/pareto",
+      "/demo/pareto.json"
+    )
+      .then(({ data, isDemo }) => {
+        setPareto(data.curve ?? []);
+        if (isDemo) setDemoMode(true);
+      })
+      .catch(() => {});
+    void fetch("/explain/ignition")
+      .then((r) => {
+        const ct = r.headers.get("content-type") ?? "";
+        if (!r.ok || !ct.includes("application/json")) return null;
+        return r.json();
+      })
+      .then((b) => {
+        if (b?.importances) setExplain(b.importances);
+      })
+      .catch(() => {});
   }, []);
 
   const ignObj = suite?.accuracy_eval?.ignition ?? {};
@@ -704,10 +758,17 @@ function ScorecardTab() {
             Ready for both ML accuracy judging and operational scenario judging. Holdouts are flagged synthetic.
           </p>
         </div>
-        <div className="segmented">
-          <button className={`seg-btn${view === "all" ? " active" : ""}`} onClick={() => setView("all")}>Both</button>
-          <button className={`seg-btn${view === "accuracy" ? " active" : ""}`} onClick={() => setView("accuracy")}>Accuracy Eval</button>
-          <button className={`seg-btn${view === "scenarios" ? " active" : ""}`} onClick={() => setView("scenarios")}>Scenario Eval</button>
+        <div className="controls-row">
+          {demoMode && (
+            <span className="pill pill-warn" role="status">
+              RECORDED RUN · API OFFLINE
+            </span>
+          )}
+          <div className="segmented">
+            <button className={`seg-btn${view === "all" ? " active" : ""}`} onClick={() => setView("all")}>Both</button>
+            <button className={`seg-btn${view === "accuracy" ? " active" : ""}`} onClick={() => setView("accuracy")}>Accuracy Eval</button>
+            <button className={`seg-btn${view === "scenarios" ? " active" : ""}`} onClick={() => setView("scenarios")}>Scenario Eval</button>
+          </div>
         </div>
       </div>
 

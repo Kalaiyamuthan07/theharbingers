@@ -23,7 +23,8 @@ def _assert_safe_upload_path(path: str | Path) -> Path:
     for bad in _FORBIDDEN_SUBSTRINGS:
         if bad.replace("\\", "/") in norm:
             raise ValueError(
-                f"Refusing to upload forbidden path '{p}'. Never upload organiser or blind data to Adaption."
+                f"Refusing to upload forbidden path '{p}'. "
+                "Never upload organiser or blind data to Adaption."
             )
     if not p.exists():
         raise FileNotFoundError(f"Upload file not found: {p}")
@@ -41,18 +42,21 @@ class AdaptionClient:
     def _require_enabled(self) -> Any:
         if not self.enabled:
             raise RuntimeError(
-                "Adaption integration is disabled. Set ADAPTION_ENABLED=true and ADAPTION_API_KEY to run."
+                "Adaption integration is disabled. "
+                "Set ADAPTION_ENABLED=true and ADAPTION_API_KEY to run."
             )
         if not self.api_key:
             raise RuntimeError(
-                "Missing ADAPTION_API_KEY environment variable. Export it in your shell (never commit keys)."
+                "Missing ADAPTION_API_KEY environment variable. "
+                "Export it in your shell (never commit keys)."
             )
         if self._sdk_client is None:
             try:
                 from adaption import Adaption
             except ImportError as exc:
                 raise RuntimeError(
-                    "The 'adaption' SDK is not installed. Install with: uv pip install 'adaption>=0.7.0'"
+                    "The 'adaption' SDK is not installed. "
+                    "Install with: uv pip install 'adaption>=0.7.0'"
                 ) from exc
             self._sdk_client = Adaption(api_key=self.api_key)
         return self._sdk_client

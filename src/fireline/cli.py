@@ -113,7 +113,10 @@ def cmd_setup(args: argparse.Namespace) -> int:
             "cd web && npm install && npm run build",
             "python fireline.py doctor",
         ],
-        "note": "Offline after initial install. For report reader adapter, pass --with-reader once approved.",
+        "note": (
+            "Offline after initial install. "
+            "For report reader adapter, pass --with-reader once approved."
+        ),
     }
     _emit(payload, args.json, "\n".join(payload["steps"]))
     return 0
@@ -195,8 +198,18 @@ def cmd_blackout(args: argparse.Namespace) -> int:
 
     cal_truth = load_calibration_truth(raw_dir, "CAL01")
     cal_stream = load_packet_stream("CAL01", raw_dir)
-    rel = fit_source_reliability(cal_stream, cal_truth, fit_cutoffs=(18, 30, 42))
+    from fireline.blackout.reliability import default_equal_reliability
 
+    variant = str(getattr(args, "variant", "A3")).upper()
+    if variant == "A4":
+        rel = fit_source_reliability(cal_stream, cal_truth, fit_cutoffs=(18, 30, 42))
+    else:
+        variant = "A3"
+        rel = default_equal_reliability()
+
+    import hashlib
+
+    cfg_sha = hashlib.sha256(sim_cfg_path.read_bytes()).hexdigest()[:16]
     sim = FireSim(load_sim_config(sim_cfg_path), device="cpu")
     terr = load_terrain(raw_dir)
     stream = load_packet_stream(scenario_id, raw_dir)
@@ -212,10 +225,11 @@ def cmd_blackout(args: argparse.Namespace) -> int:
             n_members=int(args.n_members),
             source_stats=rel,
             use_observations=True,
+            neg_weight=0.25,
             seed=int(args.seed),
-            variant="A4",
+            variant=variant,
         )
-        fc = generate_forecast(sim, est, seed=int(args.seed) + 1000)
+        fc = generate_forecast(sim, est, seed=int(args.seed) + 1000, prob_floor=0.01)
         npz_path = out_dir / f"{scenario_id}_step{ck:02d}_forecast.npz"
         csv_path = out_dir / f"{scenario_id}_step{ck:02d}_forecast.csv"
         np.savez_compressed(
@@ -244,18 +258,23 @@ def cmd_blackout(args: argparse.Namespace) -> int:
 
     manifest = {
         "scenario_id": scenario_id,
+        "version": "v2_post_audit",
+        "variant": variant,
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git_commit": _git_commit(),
         "sim_config": str(sim_cfg_path.as_posix()),
+        "config_hash": cfg_sha,
         "raw_dir": str(raw_dir.as_posix()),
         "seed": int(args.seed),
         "n_members": int(args.n_members),
+        "prob_floor": 0.01,
+        "neg_weight": 0.25,
         "ignition_cell": ignition_cell,
         "cutoffs": cutoffs,
-        "source_reliability_from_cal01": {k: v.to_dict() for k, v in rel.items()},
+        "source_reliability": {k: v.to_dict() for k, v in rel.items()},
         "duplicates_removed": stream.duplicates_removed,
         "checkpoints": checkpoint_summaries,
-        "note": "Frozen run. No parameters were tuned on BLIND01 or BLIND02 data.",
+        "note": "Post-audit frozen v2 run (previous run preserved in reports/blind_v1/).",
     }
     manifest_path = out_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -268,42 +287,24 @@ def cmd_blackout(args: argparse.Namespace) -> int:
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
-    from fireline.agents.units import load_fleet
-    from fireline.optimisation.strategies import StrategyContext, make_strategy
-    from fireline.simulation.engine import FireSim, load_sim_config
+    from fireline.services.dispatch import plan_organiser_dispatch
 
-    sim = FireSim(load_sim_config("configs/sim.yaml"), device="cpu")
-    batch = sim.random_batch(1, seed=int(args.seed))
-    fleet = load_fleet("configs/agents.yaml")
-    asset_val = np.full((sim.h, sim.w), 0.5, dtype=np.float32)
-    asset_val[24:40, 24:40] = 1.0
-    ctx = StrategyContext(
-        step=int(args.step),
-        sim=sim,
-        batch=batch,
-        units=fleet,
-        asset_value=asset_val,
-        last_wind_dir_deg=float(batch.wind_dir_from[0, 0, 0].item()),
-        seed=int(args.seed),
-    )
-    actions = make_strategy(args.strategy).act(ctx)
-    payload = {
-        "scenario": args.scenario,
-        "step": int(args.step),
-        "strategy": args.strategy,
-        "orders": [
-            {
-                "unit_id": a.unit_id,
-                "action_type": a.action_type,
-                "target": [a.target_row, a.target_col],
-                "threat": a.threat,
-                "travel_cost": a.travel_cost,
-                "reason": a.reason,
-            }
-            for a in actions
-        ],
-    }
-    lines = [f"{a.unit_id}: {a.action_type} ({a.target_row}, {a.target_col}) — {a.reason}" for a in actions]
+    try:
+        payload = plan_organiser_dispatch(
+            scenario_id=args.scenario,
+            checkpoint=int(args.step),
+            strategy=args.strategy,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        msg = str(exc)
+        _emit({"ok": False, "error": msg}, args.json, msg)
+        return 1
+
+    lines = [
+        f"{o['unit_id']} ({o['start_cell']} -> {o['target_cell']}): "
+        f"{o['action_type']} — {o['reason']}"
+        for o in payload["orders"]
+    ]
     _emit(payload, args.json, "\n".join(lines) if lines else "No orders recommended.")
     return 0
 
@@ -328,7 +329,9 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     payload = {
         "cal01_eval": json.loads(cal_p.read_text(encoding="utf-8")) if cal_p.exists() else {},
         "ignition_given": json.loads(ign_p.read_text(encoding="utf-8")) if ign_p.exists() else {},
-        "benchmark_100": json.loads(bench_p.read_text(encoding="utf-8")) if bench_p.exists() else {},
+        "benchmark_100": json.loads(bench_p.read_text(encoding="utf-8"))
+        if bench_p.exists()
+        else {},
     }
     _emit(payload, args.json)
     return 0
@@ -353,7 +356,11 @@ def cmd_report(args: argparse.Namespace) -> int:
         msg = f"Report not found: {candidate}. Run a mission/scenario analysis first."
         _emit({"ok": False, "error": msg}, args.json, msg)
         return 1
-    payload = {"run": args.run, "path": str(candidate.as_posix()), "bytes": candidate.stat().st_size}
+    payload = {
+        "run": args.run,
+        "path": str(candidate.as_posix()),
+        "bytes": candidate.stat().st_size,
+    }
     _emit(payload, args.json, f"Report ready: {candidate}")
     return 0
 
@@ -403,7 +410,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_bo.add_argument("--raw-dir", default="data/01_raw")
     p_bo.add_argument("--config", default="configs/cal01_fit.yaml")
     p_bo.add_argument("--out-dir", default="reports/blind")
-    p_bo.add_argument("--n-members", type=int, default=128)
+    p_bo.add_argument("--n-members", type=int, default=96)
+    p_bo.add_argument("--variant", default="A3", choices=["A3", "A4"])
     p_bo.add_argument("--seed", type=int, default=42)
     p_bo.add_argument("--checkpoints", default="")
     _add_json(p_bo)
