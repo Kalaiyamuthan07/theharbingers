@@ -1,9 +1,9 @@
 {
   "scenario_id": "BLIND01",
-  "version": "v2_post_audit",
-  "variant": "A3",
-  "generated_at_utc": "2026-12-23T10:30:57Z",
-  "git_commit": "66fe298",
+  "version": "v3_wind_fix",
+  "variant": "A4",
+  "generated_at_utc": "2026-12-23T12:19:01Z",
+  "git_commit": "01cf4d3",
   "sim_config": "configs/cal01_fit.yaml",
   "config_hash": "f3220d7ccdd3d0eb",
   "raw_dir": "data/01_raw",
@@ -22,31 +22,31 @@
   "source_reliability": {
     "DRONE_A": {
       "source_id": "DRONE_A",
-      "false_alarm_rate": 0.12,
-      "miss_rate": 0.18,
-      "n_obs": 0,
-      "flagged_count": 0
+      "false_alarm_rate": 0.125,
+      "miss_rate": 0.1,
+      "n_obs": 62,
+      "flagged_count": 5
     },
     "DRONE_B": {
       "source_id": "DRONE_B",
-      "false_alarm_rate": 0.12,
-      "miss_rate": 0.18,
-      "n_obs": 0,
-      "flagged_count": 0
-    },
-    "SAT_A": {
-      "source_id": "SAT_A",
-      "false_alarm_rate": 0.12,
-      "miss_rate": 0.18,
-      "n_obs": 0,
-      "flagged_count": 0
+      "false_alarm_rate": 0.2321,
+      "miss_rate": 0.125,
+      "n_obs": 60,
+      "flagged_count": 7
     },
     "GROUND_A": {
       "source_id": "GROUND_A",
-      "false_alarm_rate": 0.12,
-      "miss_rate": 0.18,
-      "n_obs": 0,
-      "flagged_count": 0
+      "false_alarm_rate": 0.1224,
+      "miss_rate": 0.1429,
+      "n_obs": 52,
+      "flagged_count": 5
+    },
+    "SAT_A": {
+      "source_id": "SAT_A",
+      "false_alarm_rate": 0.125,
+      "miss_rate": 0.2857,
+      "n_obs": 99,
+      "flagged_count": 6
     }
   },
   "duplicates_removed": {
@@ -57,14 +57,14 @@
     "18": {
       "scenario_id": "BLIND01",
       "checkpoint": 18,
-      "variant": "A3",
-      "expected_active_now_ha": 98.09,
-      "expected_affected_now_ha": 147.37,
-      "expected_new_30_ha": 34.41,
-      "expected_new_60_ha": 72.59,
+      "variant": "A4",
+      "expected_active_now_ha": 95.54,
+      "expected_affected_now_ha": 148.4,
+      "expected_new_30_ha": 33.45,
+      "expected_new_60_ha": 67.69,
       "n_observed_cells": 2164,
       "n_unobserved_cells": 1932,
-      "mean_ess": 90.24,
+      "mean_ess": 90.89,
       "identities_hold": true,
       "npz": "reports/blind/BLIND01/BLIND01_step18_forecast.npz",
       "csv": "reports/blind/BLIND01/BLIND01_step18_forecast.csv",
@@ -101,14 +101,14 @@
     "30": {
       "scenario_id": "BLIND01",
       "checkpoint": 30,
-      "variant": "A3",
-      "expected_active_now_ha": 145.26,
-      "expected_affected_now_ha": 321.02,
-      "expected_new_30_ha": 54.4,
-      "expected_new_60_ha": 111.73,
+      "variant": "A4",
+      "expected_active_now_ha": 131.11,
+      "expected_affected_now_ha": 297.59,
+      "expected_new_30_ha": 52.13,
+      "expected_new_60_ha": 111.27,
       "n_observed_cells": 2579,
       "n_unobserved_cells": 1517,
-      "mean_ess": 77.26,
+      "mean_ess": 78.9,
       "identities_hold": true,
       "npz": "reports/blind/BLIND01/BLIND01_step30_forecast.npz",
       "csv": "reports/blind/BLIND01/BLIND01_step30_forecast.csv",
@@ -145,14 +145,14 @@
     "42": {
       "scenario_id": "BLIND01",
       "checkpoint": 42,
-      "variant": "A3",
-      "expected_active_now_ha": 203.94,
-      "expected_affected_now_ha": 599.44,
-      "expected_new_30_ha": 101.17,
-      "expected_new_60_ha": 208.53,
+      "variant": "A4",
+      "expected_active_now_ha": 253.36,
+      "expected_affected_now_ha": 687.62,
+      "expected_new_30_ha": 120.28,
+      "expected_new_60_ha": 247.97,
       "n_observed_cells": 2805,
       "n_unobserved_cells": 1291,
-      "mean_ess": 78.38,
+      "mean_ess": 77.65,
       "identities_hold": true,
       "npz": "reports/blind/BLIND01/BLIND01_step42_forecast.npz",
       "csv": "reports/blind/BLIND01/BLIND01_step42_forecast.csv",
@@ -189,14 +189,14 @@
     "54": {
       "scenario_id": "BLIND01",
       "checkpoint": 54,
-      "variant": "A3",
-      "expected_active_now_ha": 384.39,
-      "expected_affected_now_ha": 1479.37,
-      "expected_new_30_ha": 133.02,
-      "expected_new_60_ha": 242.04,
+      "variant": "A4",
+      "expected_active_now_ha": 443.58,
+      "expected_affected_now_ha": 1645.56,
+      "expected_new_30_ha": 160.12,
+      "expected_new_60_ha": 283.92,
       "n_observed_cells": 3069,
       "n_unobserved_cells": 1027,
-      "mean_ess": 76.16,
+      "mean_ess": 74.9,
       "identities_hold": true,
       "npz": "reports/blind/BLIND01/BLIND01_step54_forecast.npz",
       "csv": "reports/blind/BLIND01/BLIND01_step54_forecast.csv",
@@ -233,14 +233,14 @@
     "66": {
       "scenario_id": "BLIND01",
       "checkpoint": 66,
-      "variant": "A3",
-      "expected_active_now_ha": 270.81,
-      "expected_affected_now_ha": 2096.8,
-      "expected_new_30_ha": 104.89,
-      "expected_new_60_ha": 191.13,
+      "variant": "A4",
+      "expected_active_now_ha": 283.95,
+      "expected_affected_now_ha": 2103.03,
+      "expected_new_30_ha": 104.38,
+      "expected_new_60_ha": 192.77,
       "n_observed_cells": 3253,
       "n_unobserved_cells": 843,
-      "mean_ess": 75.06,
+      "mean_ess": 73.76,
       "identities_hold": true,
       "npz": "reports/blind/BLIND01/BLIND01_step66_forecast.npz",
       "csv": "reports/blind/BLIND01/BLIND01_step66_forecast.csv",
@@ -275,5 +275,5 @@
       }
     }
   },
-  "note": "Post-audit frozen v2 run (previous run preserved in reports/blind_v1/)."
+  "note": "Wind-fix frozen v3 run (+row = North, default A4; prior runs preserved in archive/blind_v1/ and archive/blind_v2/)."
 }

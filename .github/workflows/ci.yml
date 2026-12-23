@@ -17,6 +17,13 @@ jobs:
         run: uv run ruff check src tests
       - name: Unit & determinism tests (pytest)
         run: uv run pytest
+      - name: Ensure tests do not modify tracked files
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Tests modified tracked files:"
+            git status --short
+            exit 1
+          fi
 
   frontend:
     runs-on: ubuntu-latest

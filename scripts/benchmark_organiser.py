@@ -1,9 +1,15 @@
-"""Task 8 benchmark: paired multi-seed B0/B2/O1/O2/O3 on organiser setup (U1-U6)."""
+"""Item 2 benchmark: paired 100-seed organiser dispatch with detection delay & travel time.
+
+Units start at their organiser ``resources.csv`` positions (U1-U6), wait through
+``detection_delay_steps`` before dispatch begins, and must physically travel cell-by-cell
+at ``speed_m_per_min`` before applying suppression or cutting a firebreak.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -23,7 +29,7 @@ from fireline.optimisation.strategies import StrategyContext, make_strategy
 from fireline.simulation.engine import BURNED, BURNING, FireSim, SimBatchState, load_sim_config
 
 
-def _run_organiser_episode(
+def run_organiser_episode(
     sim: FireSim,
     terr_elev: np.ndarray,
     terr_fuel: np.ndarray,
@@ -33,6 +39,7 @@ def _run_organiser_episode(
     strategy_id: str,
     seed: int,
     max_steps: int,
+    detection_delay_steps: int = 4,
 ) -> dict[str, float]:
     rng = np.random.default_rng(seed)
     h, w = sim.h, sim.w
@@ -59,33 +66,48 @@ def _run_organiser_episode(
     gen = torch.Generator(device=sim.device).manual_seed(seed + 1000)
 
     drops_used = 0
+    total_travel_cells = 0.0
     for step in range(max_steps):
-        for u in units:
-            u.tick()
-        ctx = StrategyContext(
-            step=step,
-            sim=sim,
-            batch=batch,
-            units=units,
-            asset_value=asset_val,
-            last_wind_dir_deg=wind_from_deg,
-            seed=seed,
-        )
-        actions = strat.act(ctx)
-        for act in actions:
-            u = next((x for x in units if x.unit_id == act.unit_id), None)
-            if u is None or not u.is_available:
-                continue
-            r, c = act.target_row, act.target_col
-            if act.action_type in {"suppress", "firebreak"} and 0 <= r < h and 0 <= c < w:
+        if step >= detection_delay_steps:
+            for u in units:
+                u.tick()
+            ctx = StrategyContext(
+                step=step,
+                sim=sim,
+                batch=batch,
+                units=units,
+                asset_value=asset_val,
+                last_wind_dir_deg=wind_from_deg,
+                seed=seed,
+            )
+            actions = strat.act(ctx)
+            for act in actions:
+                u = next((x for x in units if x.unit_id == act.unit_id), None)
+                if u is None or not u.is_available:
+                    continue
+                if act.action_type not in {"suppress", "firebreak"}:
+                    continue
+                tr, tc = act.target_row, act.target_col
+                if not (0 <= tr < h and 0 <= tc < w):
+                    continue
+                # Enforce physical multi-step travel from unit's current position.
+                dist = math.hypot(tr - u.row, tc - u.col)
+                step_move = min(dist, max(u.speed_offroad, 0.1))
+                if dist > 1e-6:
+                    u.row += (tr - u.row) * (step_move / dist)
+                    u.col += (tc - u.col) * (step_move / dist)
+                    total_travel_cells += step_move
+                remaining = math.hypot(tr - u.row, tc - u.col)
+                if remaining > u.action_radius:
+                    continue
                 if act.action_type == "suppress":
-                    batch.suppression_timer[0, r, c] = max(
-                        int(batch.suppression_timer[0, r, c].item()), u.suppress_duration_steps
+                    batch.suppression_timer[0, tr, tc] = max(
+                        int(batch.suppression_timer[0, tr, tc].item()), u.suppress_duration_steps
                     )
-                    if int(batch.state[0, r, c].item()) == BURNING:
-                        batch.state[0, r, c] = 3
+                    if int(batch.state[0, tr, tc].item()) == BURNING:
+                        batch.state[0, tr, tc] = 3
                 else:
-                    batch.state[0, r, c] = 4
+                    batch.state[0, tr, tc] = 4
                 u.record_action()
                 drops_used += 1
         batch, _ = sim.step(batch, gen)
@@ -95,28 +117,31 @@ def _run_organiser_episode(
     return {
         "burned_area_ha": burned_ha,
         "drops_used": float(drops_used),
+        "travel_km": round(total_travel_cells * 0.1, 3),
         "contained": 1.0 if int((st_np == BURNING).sum()) == 0 else 0.0,
     }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--n-seeds", type=int, default=20)
+    parser.add_argument("--n-seeds", type=int, default=100)
     parser.add_argument("--base-seed", type=int, default=2000)
-    parser.add_argument("--max-steps", type=int, default=24)
+    parser.add_argument("--max-steps", type=int, default=30)
+    parser.add_argument("--detection-delay-steps", type=int, default=4)
+    parser.add_argument("--strategies", default="B0,B2,O1")
     parser.add_argument("--out", default="reports/benchmark_organiser.json")
     args = parser.parse_args()
 
     sim = FireSim(load_sim_config("configs/cal01_fit.yaml"), device="cpu")
     terr = load_organiser_terrain()
     wx = load_organiser_weather(step=18)
-    strategies = ["B0", "B2", "O1", "O2", "O3"]
+    strategies = [s.strip().upper() for s in args.strategies.split(",") if s.strip()]
     seeds = [args.base_seed + i for i in range(args.n_seeds)]
 
     per_strat: dict[str, list[dict[str, float]]] = {}
     for sid in strategies:
-        rows = [
-            _run_organiser_episode(
+        per_strat[sid] = [
+            run_organiser_episode(
                 sim=sim,
                 terr_elev=terr.elevation_m,
                 terr_fuel=terr.fuel_density,
@@ -126,10 +151,10 @@ def main() -> None:
                 strategy_id=sid,
                 seed=s,
                 max_steps=args.max_steps,
+                detection_delay_steps=args.detection_delay_steps,
             )
             for s in seeds
         ]
-        per_strat[sid] = rows
 
     b0_arr = np.array([r["burned_area_ha"] for r in per_strat["B0"]])
     b2_arr = np.array([r["burned_area_ha"] for r in per_strat["B2"]])
@@ -137,13 +162,15 @@ def main() -> None:
     for sid in strategies:
         ba = np.array([r["burned_area_ha"] for r in per_strat[sid]])
         dr = np.array([r["drops_used"] for r in per_strat[sid]])
+        tr = np.array([r["travel_km"] for r in per_strat[sid]])
         ct = np.array([r["contained"] for r in per_strat[sid]])
         entry: dict[str, object] = {
             "burned_area_ha": bootstrap_ci(ba.tolist(), seed=args.base_seed),
             "drops_used": bootstrap_ci(dr.tolist(), seed=args.base_seed),
+            "travel_km": bootstrap_ci(tr.tolist(), seed=args.base_seed),
             "contained_rate": round(float(ct.mean()), 3),
             "reduction_vs_B0_pct": round(
-                float((b0_arr.mean() - ba.mean()) / b0_arr.mean() * 100), 2
+                float((b0_arr.mean() - ba.mean()) / max(b0_arr.mean(), 1e-6) * 100), 2
             ),
         }
         if sid != "B2":
@@ -156,6 +183,8 @@ def main() -> None:
     out = {
         "is_synthetic_ignition": True,
         "uses_organiser_resources_terrain_weather": True,
+        "detection_delay_steps": args.detection_delay_steps,
+        "enforces_travel_time": True,
         "n_seeds": args.n_seeds,
         "base_seed": args.base_seed,
         "max_steps": args.max_steps,

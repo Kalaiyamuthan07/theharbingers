@@ -131,10 +131,10 @@ class FireSim:
                 sm = sm.view(-1, 1, 1)
             r0 = r0 * sm.clamp_min(0.0)
 
-        # Wind vector pointing TOWARDS in grid coords (w_r = +south, w_c = +east)
+        # Wind vector pointing TOWARDS in grid coords (y_m = r * 100: +r = north, +c = east)
         to_rad = torch.deg2rad((batch.wind_dir_from + 180.0) % 360.0)
         w_c = batch.wind_speed * torch.sin(to_rad)
-        w_r = -batch.wind_speed * torch.cos(to_rad)
+        w_r = batch.wind_speed * torch.cos(to_rad)
         w_spd = batch.wind_speed.clamp_min(1e-4)
 
         no_ignite = torch.ones_like(burning)

@@ -47,8 +47,9 @@ def _downwind_head_bonus(
     cr = float(br.mean())
     cc = float(bc.mean())
     # Wind blows FROM wind_dir_from_deg -> travels TOWARD (wind_dir_from_deg + 180)
+    # Grid convention matches terrain.csv (y_m = r * 100): +r = north, +c = east.
     to_rad = np.deg2rad((wind_dir_from_deg + 180.0) % 360.0)
-    dr_wind = -np.cos(to_rad)
+    dr_wind = np.cos(to_rad)
     dc_wind = np.sin(to_rad)
     proj = (br - cr) * dr_wind + (bc - cc) * dc_wind
     span = max(float(proj.max() - proj.min()), 1.0)

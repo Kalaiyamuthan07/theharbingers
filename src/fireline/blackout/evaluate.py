@@ -29,16 +29,26 @@ DEFAULT_SEEDS = (42, 1, 2, 3, 4)
 
 
 def _pr_auc_numpy(probs: np.ndarray, targets: np.ndarray) -> float:
-    y = (targets >= 0.5).astype(np.float64)
+    """Tie-safe average precision (constant predictions score the exact positive base rate)."""
+    p = np.asarray(probs, dtype=np.float64).ravel()
+    y = (np.asarray(targets, dtype=np.float64).ravel() >= 0.5).astype(np.float64)
     pos = float(y.sum())
-    if pos == 0.0 or pos == float(len(y)):
+    if pos == 0.0:
         return 0.0
-    order = np.argsort(-probs)
-    ys = y[order]
-    tp = np.cumsum(ys)
-    prec = tp / np.arange(1, len(ys) + 1, dtype=np.float64)
-    rec = tp / pos
-    return float(np.sum((rec[1:] - rec[:-1]) * prec[1:]) + rec[0] * prec[0])
+    if pos == float(len(y)):
+        return 1.0
+    # Aggregate tied probability thresholds so row-major order never biases PR-AUC.
+    order = np.argsort(-p, kind="mergesort")
+    p_s = p[order]
+    y_s = y[order]
+    distinct_idx = np.flatnonzero(np.diff(p_s))
+    threshold_idxs = np.r_[distinct_idx, len(y_s) - 1]
+    tps = np.cumsum(y_s)[threshold_idxs]
+    fps = (1.0 + threshold_idxs) - tps
+    prec = tps / (tps + fps)
+    rec = tps / pos
+    prev_rec = np.r_[0.0, rec[:-1]]
+    return float(np.sum((rec - prev_rec) * prec))
 
 
 def _score_prob_grid(prob: np.ndarray, truth: np.ndarray, thr: float = 0.5) -> dict[str, float]:
@@ -62,11 +72,20 @@ def _score_prob_grid(prob: np.ndarray, truth: np.ndarray, thr: float = 0.5) -> d
 def score_forecast(
     fc: ForecastOutput, truth_grid: dict[str, np.ndarray]
 ) -> dict[str, dict[str, float]]:
+    unaff = truth_grid["affected_now"] < 0.5
+    n30_unaff_ap = round(_pr_auc_numpy(fc.p_new_30[unaff], truth_grid["new_affected_3"][unaff]), 4)
+    n60_unaff_ap = round(_pr_auc_numpy(fc.p_new_60[unaff], truth_grid["new_affected_6"][unaff]), 4)
     return {
         "active_now": _score_prob_grid(fc.p_active_now, truth_grid["burning_now"]),
         "affected_now": _score_prob_grid(fc.p_affected_now, truth_grid["affected_now"]),
-        "new_30": _score_prob_grid(fc.p_new_30, truth_grid["new_affected_3"]),
-        "new_60": _score_prob_grid(fc.p_new_60, truth_grid["new_affected_6"]),
+        "new_30": {
+            **_score_prob_grid(fc.p_new_30, truth_grid["new_affected_3"]),
+            "pr_auc_unaff": n30_unaff_ap,
+        },
+        "new_60": {
+            **_score_prob_grid(fc.p_new_60, truth_grid["new_affected_6"]),
+            "pr_auc_unaff": n60_unaff_ap,
+        },
     }
 
 

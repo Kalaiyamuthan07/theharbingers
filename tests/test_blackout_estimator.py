@@ -167,3 +167,12 @@ def test_probability_floor_preserves_identities_and_bounds() -> None:
     assert float(fc.p_affected_now.min()) >= eps - 1e-6
     assert float(fc.p_affected_60.max()) <= 1.0 - eps + 1e-6
     assert float(fc.p_active_now.min()) >= eps - 1e-6
+
+
+def test_pr_auc_numpy_constant_prediction_equals_base_rate() -> None:
+    from fireline.blackout.evaluate import _pr_auc_numpy
+
+    y = np.zeros(100, dtype=np.float32)
+    y[40:50] = 1.0  # middle block so row-major order would bias naive PR-AUC
+    const = np.full_like(y, 0.1)
+    assert np.isclose(_pr_auc_numpy(const, y), 0.10, atol=1e-6)

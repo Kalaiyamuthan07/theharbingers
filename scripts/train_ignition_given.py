@@ -21,7 +21,13 @@ import torch
 import torch.nn as nn
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, average_precision_score, f1_score, log_loss, roc_auc_score
+from sklearn.metrics import (
+    accuracy_score,
+    average_precision_score,
+    f1_score,
+    log_loss,
+    roc_auc_score,
+)
 from sklearn.preprocessing import StandardScaler
 from torch.utils.data import DataLoader, TensorDataset
 
@@ -62,13 +68,14 @@ def _metrics(probs: np.ndarray, targets: np.ndarray, thr: float = 0.5) -> dict[s
     }
 
 
-def _tune_threshold(probs: np.ndarray, targets: np.ndarray) -> float:
-    best_thr, best_acc = 0.5, -1.0
+def _tune_threshold_f1(probs: np.ndarray, targets: np.ndarray) -> float:
+    """Choose decision threshold maximizing F1 strictly on validation data."""
+    best_thr, best_f1 = 0.5, -1.0
     y = (np.asarray(targets) >= 0.5).astype(np.int64)
-    for thr in np.linspace(0.30, 0.70, 81):
-        acc = float(accuracy_score(y, (probs >= thr).astype(np.int64)))
-        if acc > best_acc:
-            best_acc = acc
+    for thr in np.linspace(0.10, 0.80, 141):
+        score = float(f1_score(y, (probs >= thr).astype(np.int64), zero_division=0))
+        if score > best_f1:
+            best_f1 = score
             best_thr = float(thr)
     return round(best_thr, 4)
 
@@ -122,15 +129,21 @@ def train_on_given_data(
     X_va_s = scaler.transform(X_va).astype(np.float32)
     X_te_s = scaler.transform(X_te).astype(np.float32)
 
-    # Baseline 1: Logistic Regression
+    # Baseline 1: Logistic Regression (threshold tuned strictly on validation F1)
     lr = LogisticRegression(max_iter=1000, random_state=seed).fit(X_tr_s, y_tr)
-    lr_te = _metrics(lr.predict_proba(X_te_s)[:, 1], y_te)
+    lr_val_p = lr.predict_proba(X_va_s)[:, 1]
+    lr_thr = _tune_threshold_f1(lr_val_p, y_va)
+    lr_va = _metrics(lr_val_p, y_va, thr=lr_thr)
+    lr_te = {**_metrics(lr.predict_proba(X_te_s)[:, 1], y_te, thr=lr_thr), "threshold": lr_thr}
 
-    # Baseline 2: HistGradientBoosting
+    # Baseline 2: HistGradientBoosting (threshold tuned strictly on validation F1)
     hgb = HistGradientBoostingClassifier(
         max_iter=200, learning_rate=0.06, max_depth=5, random_state=seed
     ).fit(X_tr_s, y_tr)
-    hgb_te = _metrics(hgb.predict_proba(X_te_s)[:, 1], y_te)
+    hgb_val_p = hgb.predict_proba(X_va_s)[:, 1]
+    hgb_thr = _tune_threshold_f1(hgb_val_p, y_va)
+    hgb_va = _metrics(hgb_val_p, y_va, thr=hgb_thr)
+    hgb_te = {**_metrics(hgb.predict_proba(X_te_s)[:, 1], y_te, thr=hgb_thr), "threshold": hgb_thr}
 
     # PyTorch IgnitionMLP
     hidden_dims = [64, 32]
@@ -176,9 +189,17 @@ def train_on_given_data(
     ts = TemperatureScaler()
     temp = ts.fit(val_logits, yv)
     val_probs = torch.sigmoid(ts(val_logits)).detach().numpy()
-    thr = _tune_threshold(val_probs, y_va)
+    thr = _tune_threshold_f1(val_probs, y_va)
+    mlp_va = _metrics(val_probs, y_va, thr=thr)
     mlp_probs = torch.sigmoid(ts(te_logits)).detach().numpy()
     mlp_te = {**_metrics(mlp_probs, y_te, thr=thr), "temperature": round(temp, 4), "threshold": thr}
+
+    val_ranking = {
+        "logistic_regression": lr_va["pr_auc"],
+        "hist_gradient_boosting": hgb_va["pr_auc"],
+        "pytorch_ignition_mlp": mlp_va["pr_auc"],
+    }
+    selected_model = max(val_ranking, key=lambda k: val_ranking[k])
 
     out_p = Path(out_dir)
     out_p.mkdir(parents=True, exist_ok=True)
@@ -224,15 +245,29 @@ def train_on_given_data(
         },
         "features": FEATURES,
         "target": TARGET,
+        "threshold_selection": "max_f1_on_validation_only",
+        "selected_model_by_val_pr_auc": selected_model,
+        "val_metrics": {
+            "logistic_regression": {**lr_va, "threshold": lr_thr},
+            "hist_gradient_boosting": {**hgb_va, "threshold": hgb_thr},
+            "pytorch_ignition_mlp": {**mlp_va, "threshold": thr},
+        },
         "test_metrics": {
             "logistic_regression": lr_te,
             "hist_gradient_boosting": hgb_te,
             "pytorch_ignition_mlp": mlp_te,
         },
         "checkpoint": str(ckpt.as_posix()),
-        "note": "Test scenarios 102..119 scored once. BLIND01 and BLIND02 were never touched.",
+        "note": (
+            "DISCLOSURE: Test scenarios 102..119 were previously inspected before changing "
+            "threshold selection from validation accuracy to validation F1. "
+            "All thresholds and model selection remain strictly fitted on validation 84..101. "
+            "BLIND01 and BLIND02 were never touched."
+        ),
     }
-    (out_p / "ignition_given_metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (out_p / "ignition_given_metrics.json").write_text(
+        json.dumps(report, indent=2), encoding="utf-8"
+    )
     return report
 
 

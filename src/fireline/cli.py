@@ -200,7 +200,7 @@ def cmd_blackout(args: argparse.Namespace) -> int:
     cal_stream = load_packet_stream("CAL01", raw_dir)
     from fireline.blackout.reliability import default_equal_reliability
 
-    variant = str(getattr(args, "variant", "A3")).upper()
+    variant = str(getattr(args, "variant", "A4")).upper()
     if variant == "A4":
         rel = fit_source_reliability(cal_stream, cal_truth, fit_cutoffs=(18, 30, 42))
     else:
@@ -258,7 +258,7 @@ def cmd_blackout(args: argparse.Namespace) -> int:
 
     manifest = {
         "scenario_id": scenario_id,
-        "version": "v2_post_audit",
+        "version": "v3_wind_fix",
         "variant": variant,
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git_commit": _git_commit(),
@@ -274,7 +274,10 @@ def cmd_blackout(args: argparse.Namespace) -> int:
         "source_reliability": {k: v.to_dict() for k, v in rel.items()},
         "duplicates_removed": stream.duplicates_removed,
         "checkpoints": checkpoint_summaries,
-        "note": "Post-audit frozen v2 run (previous run preserved in reports/blind_v1/).",
+        "note": (
+            "Wind-fix frozen v3 run (+row = North, default A4; "
+            "prior runs preserved in archive/blind_v1/ and archive/blind_v2/)."
+        ),
     }
     manifest_path = out_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -411,7 +414,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bo.add_argument("--config", default="configs/cal01_fit.yaml")
     p_bo.add_argument("--out-dir", default="reports/blind")
     p_bo.add_argument("--n-members", type=int, default=96)
-    p_bo.add_argument("--variant", default="A3", choices=["A3", "A4"])
+    p_bo.add_argument("--variant", default="A4", choices=["A3", "A4"])
     p_bo.add_argument("--seed", type=int, default=42)
     p_bo.add_argument("--checkpoints", default="")
     _add_json(p_bo)

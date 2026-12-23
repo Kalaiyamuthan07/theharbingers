@@ -88,3 +88,12 @@ def test_zero_wind_is_roughly_isotropic():
     c_span = float(cs.max() - cs.min() + 1)
     ratio = r_span / max(c_span, 1.0)
     assert 0.7 <= ratio <= 1.4
+
+
+def test_southerly_wind_spreads_north_plus_row():
+    # terrain.csv convention: y_m = r * 100, so +row is North.
+    # Wind blowing FROM South (180) -> TOWARDS North (+row).
+    scar = _rollout_burned(_make_uniform_batch(wind_speed=8.0, wind_dir_from=180.0))
+    north_cells = int(scar[34:, :].sum().item())
+    south_cells = int(scar[:30, :].sum().item())
+    assert north_cells > south_cells
