@@ -20,6 +20,12 @@ from fireline.blackout.packets import (
     visible_packets,
 )
 
+_HAS_RAW_DATA = (
+    (DEFAULT_RAW_DIR / "core_reference" / "terrain.csv").exists()
+    and (DEFAULT_RAW_DIR / "core_reference" / "resources.csv").exists()
+    and (DEFAULT_RAW_DIR / "thermal_packets.csv").exists()
+)
+
 
 def test_cell_id_matches_terrain_coordinates() -> None:
     assert cell_id_to_rc("C0000") == (0, 0)
@@ -28,6 +34,8 @@ def test_cell_id_matches_terrain_coordinates() -> None:
     assert rc_to_cell_id(31, 31) == "C2015"
     assert cell_id_to_rc("C4095") == (63, 63)
 
+    if not _HAS_RAW_DATA:
+        pytest.skip("Organiser data/01_raw/ not present")
     df = pd.read_csv(DEFAULT_RAW_DIR / "core_reference" / "terrain.csv").drop_duplicates("cell_id")
     sample = df.head(50)
     for rec in sample.to_dict(orient="records"):
@@ -36,6 +44,7 @@ def test_cell_id_matches_terrain_coordinates() -> None:
         assert int(rec["y_m"]) == r * 100
 
 
+@pytest.mark.skipif(not _HAS_RAW_DATA, reason="Organiser data/01_raw/ not present")
 def test_terrain_loader_cleans_and_converts_units() -> None:
     terr = load_terrain(DEFAULT_RAW_DIR)
     assert terr["elevation_m"].shape == (64, 64)
@@ -47,6 +56,7 @@ def test_terrain_loader_cleans_and_converts_units() -> None:
     assert float(terr["fuel_density"].min()) >= 0.0  # -999 sentinel cleaned
 
 
+@pytest.mark.skipif(not _HAS_RAW_DATA, reason="Organiser data/01_raw/ not present")
 def test_resources_and_checkpoints_and_truth() -> None:
     res = load_resources(DEFAULT_RAW_DIR)
     assert len(res) == 6
@@ -60,6 +70,7 @@ def test_resources_and_checkpoints_and_truth() -> None:
     assert truth[18]["burning_now"].sum() == pytest.approx(94.0)
 
 
+@pytest.mark.skipif(not _HAS_RAW_DATA, reason="Organiser data/01_raw/ not present")
 def test_visible_packets_blocks_future_leakage() -> None:
     stream = load_packet_stream("CAL01", DEFAULT_RAW_DIR)
     assert stream.duplicates_removed["thermal"] > 0
@@ -116,6 +127,7 @@ def test_visible_packets_blocks_future_leakage() -> None:
     assert any(p.packet_id == "FAKE-FUTURE-W1" for p in later_w)
 
 
+@pytest.mark.skipif(not _HAS_RAW_DATA, reason="Organiser data/01_raw/ not present")
 def test_flagged_sentinels_are_kept_not_silently_dropped() -> None:
     stream = load_packet_stream("CAL01", DEFAULT_RAW_DIR)
     sentinels = [p for p in stream.thermal if "sentinel_-999" in p.flags]

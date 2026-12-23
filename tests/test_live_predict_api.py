@@ -1,5 +1,8 @@
 """Tests for live PyTorch inference endpoints and dual-evaluation API."""
 
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
 from fireline.api.app import app
@@ -13,6 +16,10 @@ def test_health_endpoint() -> None:
     assert res.json()["offline_ready"] is True
 
 
+@pytest.mark.skipif(
+    not Path("reports/ignition_mlp.pt").exists(),
+    reason="Local reports/ignition_mlp.pt checkpoint not present",
+)
 def test_predict_ignition_live() -> None:
     high_risk = client.post(
         "/predict/ignition",
@@ -50,6 +57,10 @@ def test_predict_ignition_live() -> None:
     assert len(hi["contributions"]) > 0
 
 
+@pytest.mark.skipif(
+    not Path("reports/spread_unet.pt").exists(),
+    reason="Local reports/spread_unet.pt checkpoint not present",
+)
 def test_predict_spread_live() -> None:
     res = client.post(
         "/predict/spread",
