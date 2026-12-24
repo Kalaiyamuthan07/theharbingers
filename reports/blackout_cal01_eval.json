@@ -18,7 +18,7 @@
   ],
   "n_members": 256,
   "sim_config": "configs/cal01_fit.yaml",
-  "shipped_variant": "A5",
+  "shipped_variant": "A6",
   "learned_source_reliability": {
     "DRONE_A": {
       "source_id": "DRONE_A",
@@ -348,6 +348,61 @@
           "log_loss": 0.00628,
           "pr_auc": 0.01356,
           "iou": 0.01969
+        }
+      }
+    },
+    "A6": {
+      "label": "Local filter, fault correction",
+      "mean": {
+        "active_now": {
+          "brier": 0.05189,
+          "log_loss": 0.16446,
+          "pr_auc": 0.62193,
+          "iou": 0.39132
+        },
+        "affected_now": {
+          "brier": 0.04183,
+          "log_loss": 0.14421,
+          "pr_auc": 0.99106,
+          "iou": 0.90753
+        },
+        "new_30": {
+          "brier": 0.04149,
+          "log_loss": 0.13223,
+          "pr_auc": 0.38892,
+          "iou": 0.04266
+        },
+        "new_60": {
+          "brier": 0.05515,
+          "log_loss": 0.1664,
+          "pr_auc": 0.62182,
+          "iou": 0.28065
+        }
+      },
+      "std": {
+        "active_now": {
+          "brier": 0.00047,
+          "log_loss": 0.00114,
+          "pr_auc": 0.00596,
+          "iou": 0.01066
+        },
+        "affected_now": {
+          "brier": 0.00045,
+          "log_loss": 0.00141,
+          "pr_auc": 0.00039,
+          "iou": 0.00221
+        },
+        "new_30": {
+          "brier": 0.00039,
+          "log_loss": 0.0006,
+          "pr_auc": 0.01269,
+          "iou": 0.00651
+        },
+        "new_60": {
+          "brier": 0.00045,
+          "log_loss": 0.00092,
+          "pr_auc": 0.00588,
+          "iou": 0.00979
         }
       }
     }

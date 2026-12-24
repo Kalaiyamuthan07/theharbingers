@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -33,11 +34,13 @@ def run_organiser_episode(
     planner_sim: FireSim | None = None,
     n_units: int | None = None,
     frames: list[dict[str, Any]] | None = None,
+    observer_factory: Callable[[tuple[int, int]], Any] | None = None,
 ) -> dict[str, float]:
     """Run one episode and return its KPIs.
 
     Crews start at their organiser stations, wait ``detection_delay_steps``, then drive at their
     listed speed. ``planner_sim`` lets crews plan with a different fire model than the real fire.
+    ``observer_factory`` hides the true fire: crews plan on what the observer estimates.
     Pass a list as ``frames`` to record the grid and crew positions at every step.
     """
     rng = np.random.default_rng(seed)
@@ -70,6 +73,8 @@ def run_organiser_episode(
             frames.append({"state": batch.state[0].cpu().numpy().copy(), "units": crews})
 
     record()
+    observer = observer_factory((ir, ic)) if observer_factory else None
+    wasted = 0
     drops_used = 0
     total_travel_cells = 0.0
     containment_step: int | None = None
@@ -78,17 +83,21 @@ def run_organiser_episode(
         if wind_shift is not None and step == wind_shift[0]:
             wind_from_deg = (wind_from_deg + wind_shift[1]) % 360.0
             batch.wind_dir_from.fill_(wind_from_deg)
+        if observer is not None:
+            observer.measure(step, batch)
         if step >= detection_delay_steps:
             for u in units:
                 u.tick()
+            seen = batch if observer is None else observer.estimate(step, batch, units)
             ctx = StrategyContext(
                 step=step,
                 sim=planner_sim or sim,
-                batch=batch,
+                batch=seen,
                 units=units,
                 asset_value=asset_val,
                 last_wind_dir_deg=wind_before,
                 seed=seed,
+                p_active=None if observer is None else observer.p_seen,
             )
             actions = strat.act(ctx)
             for act in actions:
@@ -110,12 +119,17 @@ def run_organiser_episode(
                 remaining = math.hypot(tr - u.row, tc - u.col)
                 if remaining > u.action_radius:
                     continue
+                if observer is not None and int(batch.state[0, tr, tc].item()) != BURNING:
+                    wasted += 1  # the crew arrives, sees no fire and keeps its load
+                    continue
                 if act.action_type == "suppress":
                     batch.suppression_timer[0, tr, tc] = max(
                         int(batch.suppression_timer[0, tr, tc].item()), u.suppress_duration_steps
                     )
                     if int(batch.state[0, tr, tc].item()) == BURNING:
                         batch.state[0, tr, tc] = SUPPRESSED
+                        if observer is not None:
+                            observer.treated_cell(step, tr, tc)
                 else:
                     batch.state[0, tr, tc] = 4
                 u.record_action()
@@ -131,6 +145,7 @@ def run_organiser_episode(
     return {
         "burned_area_ha": burned_ha,
         "drops_used": float(drops_used),
+        "false_callouts": float(wasted),
         "travel_km": round(total_travel_cells * 0.1, 3),
         "contained": 0.0 if containment_step is None else 1.0,
         # Uncontained runs are censored at the simulated horizon.

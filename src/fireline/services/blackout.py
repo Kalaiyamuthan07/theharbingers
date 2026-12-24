@@ -11,6 +11,7 @@ from typing import Any
 
 from fireline.blackout.estimator import estimate_wind, run_ensemble_estimator
 from fireline.blackout.forecast import ForecastOutput, generate_forecast
+from fireline.blackout.local_filter import run_local_filter
 from fireline.blackout.packets import (
     DEFAULT_RAW_DIR,
     PacketStream,
@@ -27,14 +28,16 @@ from fireline.blackout.reliability import (
     default_equal_reliability,
     fit_source_reliability,
 )
+from fireline.blackout.sensors import SensorModel, fit_sensor_model
 from fireline.simulation.engine import FireSim, load_sim_config
 
 DEFAULT_CONFIG = Path("configs/cal01_fit.yaml")
 FIT_CUTOFFS = (18, 30, 42)
 FIELD_SOURCE = "FIELD"
 # A3: equal source trust. A4: learned source trust. A5: A4 plus localised member weights.
-VARIANTS = ("A3", "A4", "A5")
-DEFAULT_VARIANT = "A5"
+# A6: local particle filter with full reading densities and live source fault correction.
+VARIANTS = ("A3", "A4", "A5", "A6")
+DEFAULT_VARIANT = "A6"
 _ESTIMATOR_KEYS = ("recovery", "temper", "neg_weight", "local_radius", "local_window")
 _THERMAL_FOR_STATE = {"burning": 0.95, "unburned": 0.02, "burned": 0.02, "suppressed": 0.02}
 
@@ -71,9 +74,19 @@ def _terrain(raw_dir: Path) -> dict[str, Any]:
 def estimator_options(cfg: dict[str, Any], variant: str = DEFAULT_VARIANT) -> dict[str, Any]:
     """Filter settings from the config; localised weights are active only for variant A5."""
     est = cfg.get("estimator", {})
+    if variant == "A6":
+        return dict(cfg["local_filter"])
     opts = {k: est[k] for k in _ESTIMATOR_KEYS if k in est}
     opts["local_temper"] = float(est.get("local_temper", 0.6)) if variant == "A5" else 0.0
     return opts
+
+
+@lru_cache(maxsize=8)
+def sensor_model(
+    raw_dir: Path = DEFAULT_RAW_DIR, cutoffs: tuple[int, ...] = FIT_CUTOFFS
+) -> SensorModel:
+    truth = load_calibration_truth(raw_dir, "CAL01")
+    return fit_sensor_model(_stream("CAL01", raw_dir), truth, cutoffs)
 
 
 @lru_cache(maxsize=16)
@@ -158,6 +171,21 @@ def compute_forecast(
         flagged_count=0,
     )
     sim = FireSim(cfg, device="cpu")
+    if variant == "A6":
+        field_stats = rel[FIELD_SOURCE]
+        est = run_local_filter(
+            sim=sim,
+            stream=_with_reports(_stream(scenario_id, raw_dir), reports),
+            terrain=_terrain(raw_dir),
+            checkpoint=checkpoint,
+            sensor_model=sensor_model(raw_dir, cutoffs),
+            ignition_cell=str(catalog.loc[scenario_id, "initial_ignition_cell"]),
+            n_members=int(n_members or est_cfg.get("n_members", 256)),
+            seed=seed,
+            trusted={FIELD_SOURCE: (field_stats.false_alarm_rate, field_stats.miss_rate)},
+            **estimator_options(cfg, variant),
+        )
+        return generate_forecast(sim, est, seed=seed + 1000)
     est = run_ensemble_estimator(
         sim=sim,
         stream=_with_reports(_stream(scenario_id, raw_dir), reports),

@@ -20,16 +20,16 @@ import pandas as pd
 import torch
 import yaml
 
-from fireline.blackout.estimator import run_ensemble_estimator
 from fireline.blackout.evaluate import score_forecast
 from fireline.blackout.forecast import generate_forecast
+from fireline.blackout.local_filter import run_local_filter
 from fireline.blackout.packets import (
     DEFAULT_RAW_DIR,
     load_calibration_truth,
     load_packet_stream,
     load_terrain,
 )
-from fireline.blackout.reliability import fit_source_reliability
+from fireline.blackout.sensors import fit_sensor_model
 from fireline.simulation.engine import FireSim, load_sim_config
 
 FIT_CHECKPOINTS = (18, 30, 42)
@@ -77,20 +77,20 @@ def _init_worker(raw_dir: str) -> None:
         truth=truth,
         stream=stream,
         terrain=load_terrain(raw_dir),
-        rel=fit_source_reliability(stream, truth, fit_cutoffs=FIT_CHECKPOINTS),
+        sensors=fit_sensor_model(stream, truth, FIT_CHECKPOINTS),
     )
 
 
 def _score(job: tuple[int, dict[str, Any], dict[str, Any], int, int, int]) -> tuple[int, dict]:
     idx, cfg, est_opts, checkpoint, seed, n_members = job
     sim = FireSim(cfg, device="cpu")
-    est = run_ensemble_estimator(
+    est = run_local_filter(
         sim=sim,
         stream=_CTX["stream"],
         terrain=_CTX["terrain"],
         checkpoint=checkpoint,
         n_members=n_members,
-        source_stats=_CTX["rel"],
+        sensor_model=_CTX["sensors"],
         seed=seed,
         **est_opts,
     )
@@ -102,19 +102,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw-dir", default=str(DEFAULT_RAW_DIR))
     parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--members", type=int, default=96)
+    parser.add_argument("--members", type=int, default=128)
     parser.add_argument("--dry-run", action="store_true", help="Print results, keep the config.")
     args = parser.parse_args()
 
     kernel = fit_transition_kernel(Path(args.raw_dir))
     base = load_sim_config(CONFIG_PATH)
     candidates: list[tuple[dict[str, Any], dict[str, Any]]] = []
-    for scale, recovery, temper, neg in itertools.product(
-        (0.5, 0.6, 0.7, 0.8, 0.9), (True, False), (0.08, 0.2), (0.25, 1.0)
+    for scale, temper, radius in itertools.product(
+        (0.6, 0.7, 0.8), (0.3, 0.6, 1.0), (3.0, 4.0, 5.0)
     ):
         cfg = yaml.safe_load(yaml.safe_dump(base))
         cfg["physics"]["transition_kernel"] = {**kernel, "hazard_scale": scale}
-        candidates.append((cfg, {"recovery": recovery, "temper": temper, "neg_weight": neg}))
+        candidates.append((cfg, {"temper": temper, "radius": radius, "recovery": True}))
 
     jobs = [
         (i, cfg, opts, ck, seed, args.members)
@@ -148,14 +148,8 @@ def main() -> None:
         return
 
     best_cfg, best_opts = candidates[order[0]]
-    best_cfg["estimator"] = {
-        "n_members": 256,
-        **best_opts,
-        "local_radius": 5.0,
-        "local_temper": 0.6,
-        "local_window": 3,
-        "field_report": {"false_alarm_rate": 0.05, "miss_rate": 0.05},
-    }
+    # "estimator" keeps the settings of the older global filter (ablation variants A2 to A5).
+    best_cfg["local_filter"] = best_opts
     best_cfg["calibration"] = {
         "scenario_id": "CAL01",
         "kernel_source": "core_reference/historical_transitions.csv, scenarios 0..83",

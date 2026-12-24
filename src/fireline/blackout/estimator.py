@@ -7,7 +7,7 @@ and replays from step 0 to ``checkpoint``, applying each visible packet at its
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -47,6 +47,7 @@ class EnsembleEstimate:
     packet_ids_used: list[str]
     source_stats: dict[str, SourceStats]
     variant: str = "A4"
+    source_offsets: dict[str, float] = field(default_factory=dict)
     cell_weights: torch.Tensor | None = None  # [N, 64, 64], sums to 1 over members per cell
 
 

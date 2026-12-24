@@ -228,6 +228,8 @@ def cmd_blackout(args: argparse.Namespace) -> int:
             uncertainty_now=fc.uncertainty_now,
             observed_count=fc.observed_count,
             last_seen_step=fc.last_seen_step,
+            source_offset_ids=np.array(sorted(fc.source_offsets), dtype="U16"),
+            source_offset_values=np.array([v for _, v in sorted(fc.source_offsets.items())]),
         )
         _write_forecast_csv(csv_path, scenario_id, fc)
         checkpoint_summaries[str(ck)] = {
@@ -241,7 +243,7 @@ def cmd_blackout(args: argparse.Namespace) -> int:
 
     manifest = {
         "scenario_id": scenario_id,
-        "version": "v4_learned_kernel",
+        "version": "v5_local_filter",
         "variant": variant,
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git_commit": _git_commit(),
@@ -258,8 +260,8 @@ def cmd_blackout(args: argparse.Namespace) -> int:
         "duplicates_removed": stream.duplicates_removed,
         "checkpoints": checkpoint_summaries,
         "note": (
-            "Frozen v4 run: spread kernel learned from historical_transitions.csv, localised "
-            "member weights (A5). Earlier runs are kept in archive/blind_v1..v3/."
+            "Frozen v5 run: learned spread kernel, local particle filter, live source fault "
+            "correction (A6). Earlier runs are kept in archive/blind_v1..v4/."
         ),
     }
     manifest_path = out_dir / "manifest.json"
@@ -411,7 +413,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bo.add_argument("--config", default="configs/cal01_fit.yaml")
     p_bo.add_argument("--out-dir", default="reports/blind")
     p_bo.add_argument("--n-members", type=int, default=0, help="0 = use config")
-    p_bo.add_argument("--variant", default="A5", choices=["A3", "A4", "A5"])
+    p_bo.add_argument("--variant", default="A6", choices=["A3", "A4", "A5", "A6"])
     p_bo.add_argument("--seed", type=int, default=42)
     p_bo.add_argument("--checkpoints", default="")
     _add_json(p_bo)

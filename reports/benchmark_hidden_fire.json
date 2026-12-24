@@ -1,0 +1,277 @@
+{
+  "is_synthetic": true,
+  "n_seeds": 30,
+  "base_seed": 2000,
+  "n_members": 64,
+  "max_steps": 30,
+  "strategy_tuning_seeds": "O4 target threshold chosen on seeds 5000..5013",
+  "conditions": {
+    "steady_wind": {
+      "estimate": {
+        "B2": {
+          "burned_area_ha": {
+            "mean": 472.167,
+            "ci_low": 421.285,
+            "ci_high": 518.152
+          },
+          "contained_rate": 0.033,
+          "containment_min": {
+            "mean": 295.333,
+            "ci_low": 286.0,
+            "ci_high": 300.0
+          },
+          "drops_used": 67.8,
+          "false_callouts": 18.2,
+          "travel_km": 32.6,
+          "active_brier": 0.0108
+        },
+        "O1": {
+          "burned_area_ha": {
+            "mean": 435.667,
+            "ci_low": 379.997,
+            "ci_high": 481.893
+          },
+          "contained_rate": 0.067,
+          "containment_min": {
+            "mean": 294.667,
+            "ci_low": 285.333,
+            "ci_high": 300.0
+          },
+          "drops_used": 70.5,
+          "false_callouts": 7.0,
+          "travel_km": 33.1,
+          "active_brier": 0.01,
+          "diff_vs_B2_ha": {
+            "mean": -36.5,
+            "ci_low": -65.535,
+            "ci_high": -4.913
+          },
+          "wilcoxon_p_vs_B2": 0.00871,
+          "seeds_worse_than_B2": 10
+        },
+        "O4": {
+          "burned_area_ha": {
+            "mean": 247.833,
+            "ci_low": 208.614,
+            "ci_high": 289.363
+          },
+          "contained_rate": 0.133,
+          "containment_min": {
+            "mean": 286.0,
+            "ci_low": 270.158,
+            "ci_high": 297.667
+          },
+          "drops_used": 58.6,
+          "false_callouts": 24.7,
+          "travel_km": 42.6,
+          "active_brier": 0.0061,
+          "diff_vs_B2_ha": {
+            "mean": -224.333,
+            "ci_low": -257.733,
+            "ci_high": -190.815
+          },
+          "wilcoxon_p_vs_B2": 2.35e-06,
+          "seeds_worse_than_B2": 2
+        }
+      },
+      "true_fire": {
+        "B2": {
+          "burned_area_ha": {
+            "mean": 429.367,
+            "ci_low": 381.394,
+            "ci_high": 475.457
+          },
+          "contained_rate": 0.033,
+          "containment_min": {
+            "mean": 295.333,
+            "ci_low": 286.0,
+            "ci_high": 300.0
+          },
+          "drops_used": 77.4,
+          "false_callouts": 0.0,
+          "travel_km": 31.5
+        },
+        "O1": {
+          "burned_area_ha": {
+            "mean": 318.2,
+            "ci_low": 258.497,
+            "ci_high": 373.902
+          },
+          "contained_rate": 0.2,
+          "containment_min": {
+            "mean": 281.333,
+            "ci_low": 263.983,
+            "ci_high": 295.858
+          },
+          "drops_used": 70.9,
+          "false_callouts": 0.0,
+          "travel_km": 33.1,
+          "diff_vs_B2_ha": {
+            "mean": -111.167,
+            "ci_low": -148.413,
+            "ci_high": -71.913
+          },
+          "wilcoxon_p_vs_B2": 3.89e-05,
+          "seeds_worse_than_B2": 3
+        },
+        "O4": {
+          "burned_area_ha": {
+            "mean": 94.367,
+            "ci_low": 82.711,
+            "ci_high": 106.127
+          },
+          "contained_rate": 1.0,
+          "containment_min": {
+            "mean": 201.333,
+            "ci_low": 188.492,
+            "ci_high": 212.667
+          },
+          "drops_used": 38.8,
+          "false_callouts": 0.0,
+          "travel_km": 31.3,
+          "diff_vs_B2_ha": {
+            "mean": -335.0,
+            "ci_low": -369.635,
+            "ci_high": -294.988
+          },
+          "wilcoxon_p_vs_B2": 1.86e-09,
+          "seeds_worse_than_B2": 0
+        }
+      }
+    },
+    "wind_shift_120deg": {
+      "estimate": {
+        "B2": {
+          "burned_area_ha": {
+            "mean": 453.367,
+            "ci_low": 403.425,
+            "ci_high": 497.278
+          },
+          "contained_rate": 0.033,
+          "containment_min": {
+            "mean": 296.333,
+            "ci_low": 289.0,
+            "ci_high": 300.0
+          },
+          "drops_used": 64.1,
+          "false_callouts": 26.1,
+          "travel_km": 34.9,
+          "active_brier": 0.0106
+        },
+        "O1": {
+          "burned_area_ha": {
+            "mean": 425.633,
+            "ci_low": 379.125,
+            "ci_high": 468.018
+          },
+          "contained_rate": 0.033,
+          "containment_min": {
+            "mean": 300.0,
+            "ci_low": 300.0,
+            "ci_high": 300.0
+          },
+          "drops_used": 71.2,
+          "false_callouts": 9.1,
+          "travel_km": 34.0,
+          "active_brier": 0.0101,
+          "diff_vs_B2_ha": {
+            "mean": -27.733,
+            "ci_low": -61.788,
+            "ci_high": 6.62
+          },
+          "wilcoxon_p_vs_B2": 0.0207,
+          "seeds_worse_than_B2": 9
+        },
+        "O4": {
+          "burned_area_ha": {
+            "mean": 250.1,
+            "ci_low": 204.06,
+            "ci_high": 294.528
+          },
+          "contained_rate": 0.3,
+          "containment_min": {
+            "mean": 284.667,
+            "ci_low": 270.825,
+            "ci_high": 294.508
+          },
+          "drops_used": 56.9,
+          "false_callouts": 26.2,
+          "travel_km": 43.0,
+          "active_brier": 0.006,
+          "diff_vs_B2_ha": {
+            "mean": -203.267,
+            "ci_low": -231.954,
+            "ci_high": -170.348
+          },
+          "wilcoxon_p_vs_B2": 1.92e-06,
+          "seeds_worse_than_B2": 1
+        }
+      },
+      "true_fire": {
+        "B2": {
+          "burned_area_ha": {
+            "mean": 398.067,
+            "ci_low": 344.537,
+            "ci_high": 445.496
+          },
+          "contained_rate": 0.067,
+          "containment_min": {
+            "mean": 293.0,
+            "ci_low": 283.0,
+            "ci_high": 300.0
+          },
+          "drops_used": 76.4,
+          "false_callouts": 0.0,
+          "travel_km": 32.2
+        },
+        "O1": {
+          "burned_area_ha": {
+            "mean": 337.6,
+            "ci_low": 275.483,
+            "ci_high": 398.546
+          },
+          "contained_rate": 0.2,
+          "containment_min": {
+            "mean": 279.0,
+            "ci_low": 260.825,
+            "ci_high": 292.667
+          },
+          "drops_used": 69.8,
+          "false_callouts": 0.0,
+          "travel_km": 32.9,
+          "diff_vs_B2_ha": {
+            "mean": -60.467,
+            "ci_low": -86.935,
+            "ci_high": -35.26
+          },
+          "wilcoxon_p_vs_B2": 0.000562,
+          "seeds_worse_than_B2": 5
+        },
+        "O4": {
+          "burned_area_ha": {
+            "mean": 97.567,
+            "ci_low": 83.506,
+            "ci_high": 111.543
+          },
+          "contained_rate": 1.0,
+          "containment_min": {
+            "mean": 209.667,
+            "ci_low": 192.65,
+            "ci_high": 226.525
+          },
+          "drops_used": 39.9,
+          "false_callouts": 0.0,
+          "travel_km": 31.7,
+          "diff_vs_B2_ha": {
+            "mean": -300.5,
+            "ci_low": -339.926,
+            "ci_high": -258.512
+          },
+          "wilcoxon_p_vs_B2": 1.73e-06,
+          "seeds_worse_than_B2": 0
+        }
+      }
+    }
+  },
+  "note": "Generated fires on organiser terrain and crews. Packets follow the real CAL01 schedule and delays with readings drawn from the fitted sensor model, plus DRONE_B and GROUND_A faults. Crews report what they see within two cells. The filter and the true fire share the same spread kernel, so expect smaller gains on real fires."
+}

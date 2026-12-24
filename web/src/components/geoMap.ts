@@ -82,7 +82,8 @@ export function drawFireMap(
   ctx.font = "600 11px ui-monospace, monospace";
   ctx.textBaseline = "middle";
   for (const o of overlay.orders ?? []) {
-    const path = o.path ?? [];
+    const held = o.action_type === "hold";
+    const path = held ? (o.path ?? []).slice(0, 1) : (o.path ?? []);
     if (path.length > 1) {
       ctx.beginPath();
       path.forEach(([r, c], i) => (i ? ctx.lineTo(px(c), py(r)) : ctx.moveTo(px(c), py(r))));
@@ -93,16 +94,17 @@ export function drawFireMap(
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
+    if (held && !path.length) continue;
     const tx = px(o.target[1]);
     const ty = py(o.target[0]);
     ctx.strokeStyle = "#e8ecef";
     ctx.lineWidth = 2;
-    ctx.strokeRect(tx - 5, ty - 5, 10, 10);
+    if (!held) ctx.strokeRect(tx - 5, ty - 5, 10, 10);
 
-    const [ur, uc] = path.length > 1 ? along(path, progress) : o.target;
+    const [ur, uc] = path.length > 1 ? along(path, progress) : held ? path[0] : o.target;
     ctx.beginPath();
     ctx.arc(px(uc), py(ur), 6, 0, Math.PI * 2);
-    ctx.fillStyle = o.action_type === "firebreak" ? "#00c2d1" : "#3fd2c7";
+    ctx.fillStyle = held ? "#f5b700" : o.action_type === "firebreak" ? "#00c2d1" : "#3fd2c7";
     ctx.fill();
     ctx.strokeStyle = "#10151b";
     ctx.lineWidth = 1.5;

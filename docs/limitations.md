@@ -11,10 +11,12 @@
 6. **The dispatch benchmark uses generated ignitions** on organiser terrain, weather and units. Crews treat
    one cell per action and move in straight lines there; the live planner uses A* routes.
 7. **O4 depends on the setting.** It wins clearly on organiser terrain with six crews, but lost to the
-   nearest-crew rule in most conditions of the older synthetic world. Benchmark crews also see the true fire,
-   not the Blackout estimate, so real gains would be smaller.
-8. **Field reports use an assumed 5% error rate** (`configs/cal01_fit.yaml`), because no labelled reports exist.
+   nearest-crew rule in most conditions of the older synthetic world. `reports/benchmark_hidden_fire.json` shows how much is lost when
+   crews see only the estimate. That test uses one spread law for both the fire and the filter.
+8. **Route safety is a forecast, not a guarantee.** It covers the way in, not escape after a sudden wind shift,
+   and the 25% limit is our choice. The simulated benchmarks do not apply it.
+9. **Field reports use an assumed 5% error rate** (`configs/cal01_fit.yaml`), because no labelled reports exist.
    A report far from any estimated fire has little effect.
-9. **The U-Net, the weather-based ignition model, and the robustness and fleet-size tables use synthetic data.**
+10. **The U-Net, the weather-based ignition model, and the robustness and fleet-size tables use synthetic data.**
    They are labelled that way.
-10. **Decision support only.** Not validated for life-safety use.
+11. **Decision support only.** Not validated for life-safety use.

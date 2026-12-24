@@ -139,3 +139,13 @@ def test_package_imports_from_repo_root_despite_launcher_name() -> None:
     )
     assert res.returncode == 0, res.stderr
     assert "Fireline API" in res.stdout
+
+
+def test_api_loads_blackout_modules_at_startup() -> None:
+    """Regression: two first requests importing these lazily at once could deadlock (HTTP 500)."""
+    code = (
+        "import sys, fireline.api.app; "
+        "print(all(f'fireline.services.{m}' in sys.modules for m in ('blackout', 'dispatch')))"
+    )
+    res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert res.stdout.strip() == "True", res.stderr
