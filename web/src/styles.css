@@ -870,3 +870,36 @@ body {
     gap: 6px;
   }
 }
+
+/* Blackout workbench additions */
+.wind-dial {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.wind-value {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.wind-speed {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.recon-swatch {
+  background: transparent;
+  border: 2px dashed #5aa9ff;
+}
+
+.notice-recorded {
+  padding: 8px 12px;
+  border: 1px solid var(--accent-signal);
+  color: var(--accent-signal);
+  font-size: 13px;
+}

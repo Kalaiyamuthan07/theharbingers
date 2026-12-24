@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from fireline.api import app as api_app
 from fireline.api.app import app
 from fireline.scenarios.adapter import UnsafeUploadError, validate_upload_safety
 from fireline.scenarios.importer import import_scenario_pipeline
@@ -51,7 +52,10 @@ def test_importer_pipeline_foreign_dataset(tmp_path: Path):
     assert Path(res["exports"]["assumptions_md"]).exists()
 
 
-def test_scenario_import_api_end_to_end():
+def test_scenario_import_api_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(api_app, "IMPORTS_DIR", tmp_path / "imports")
+    monkeypatch.setattr(api_app, "REPORTS_DIR", tmp_path / "reports")
+    monkeypatch.setattr(api_app, "SCENARIOS_DIR", tmp_path / "scenarios")
     bad = client.post(
         "/scenarios/import",
         files={"file": ("script.py", b"print('nope')", "text/plain")},

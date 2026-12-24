@@ -22,7 +22,6 @@ from fireline.evaluation.stats import bootstrap_ci, config_hash
 from fireline.mission.adapter import profile_mission_file
 from fireline.mission.runner import run_mission_pipeline
 from fireline.models.predict import predict_ignition, predict_spread
-from fireline.monitoring.drift import compute_drift_report
 from fireline.optimisation.firebreak import plan_dozer_firebreaks
 from fireline.optimisation.strategies import StrategyContext, make_strategy
 from fireline.scenarios.adapter import (
@@ -37,6 +36,8 @@ from fireline.simulation.engine import BURNED, BURNING, FireSim, load_sim_config
 
 IMPORTS_DIR = Path("data/imports")
 MISSION_DIR = Path("data/mission")
+SCENARIOS_DIR = Path("configs/scenarios")
+MISSION_YAML = Path("configs/missions/last_run.yaml")
 REPORTS_DIR = Path("reports")
 WEB_DIST_DIR = Path("web/dist")
 _DRAFT_SCENARIOS: dict[str, str] = {}
@@ -107,7 +108,7 @@ def favicon() -> Response:
 @app.get("/scenarios")
 def get_scenarios() -> dict[str, Any]:
     """List built-in demo scenarios and imported scenarios."""
-    return {"scenarios": list_scenarios("configs/scenarios")}
+    return {"scenarios": list_scenarios(SCENARIOS_DIR)}
 
 
 @app.post("/scenarios/import")
@@ -157,6 +158,7 @@ def scenario_analyse(scenario_id: str, n_ensemble: int = 6, n_seeds: int = 4) ->
         n_seeds=n_seeds,
         max_steps=36,
         out_dir=REPORTS_DIR,
+        scenarios_dir=SCENARIOS_DIR,
     )
 
 
@@ -197,6 +199,7 @@ def mission_run(req: MissionRunRequest) -> dict[str, Any]:
         n_seeds=req.n_seeds,
         max_steps=req.max_steps,
         out_dir=REPORTS_DIR,
+        mission_yaml_path=MISSION_YAML,
     )
 
 
@@ -316,30 +319,15 @@ def explain_ignition() -> dict[str, Any]:
     return {"available": True, "method": "first_layer_weight_magnitude", "importances": ranked}
 
 
-@app.get("/data/drift")
-def data_drift() -> dict[str, Any]:
-    """Return offline PSI drift report comparing mission drop vs. synthetic baseline."""
-    synth_p = Path("data/processed/synthetic/ignition_tabular.npz")
-    dq_p = REPORTS_DIR / "mission_quality_report.json"
-    dq = json.loads(dq_p.read_text(encoding="utf-8")) if dq_p.exists() else {}
-    if not synth_p.exists():
-        return {"available": False, "data_quality": dq}
-
-    synth = np.load(synth_p)
-    X = synth["X"]
-    rng = np.random.default_rng(7)
-    ref = {"temp_c": X[:, 0], "humidity": X[:, 1], "wind_speed": X[:, 2], "fuel_moisture": X[:, 3]}
-    cur = {
-        "temp_c": X[:200, 0] + rng.normal(1.2, 0.8, 200),
-        "humidity": np.clip(X[:200, 1] - 0.04, 0.05, 0.99),
-        "wind_speed": np.clip(X[:200, 2] + 0.8, 0.2, 20.0),
-        "fuel_moisture": np.clip(X[:200, 3] - 0.015, 0.03, 0.5),
-    }
-    return {
-        "available": True,
-        "drift": compute_drift_report(ref, cur),
-        "data_quality": dq,
-    }
+@app.get("/data/quality")
+def data_quality() -> dict[str, Any]:
+    """Return defects found in, and drift between, the organiser Blackout packet feeds."""
+    saved = REPORTS_DIR / "data_quality.json"
+    if not saved.exists():
+        raise HTTPException(
+            status_code=404, detail="Data report not found. Run: python fireline.py data-report"
+        )
+    return {"available": True, **json.loads(saved.read_text(encoding="utf-8"))}
 
 
 @app.get("/models")
@@ -354,13 +342,13 @@ def get_models() -> dict[str, Any]:
 @app.get("/compare")
 def get_compare() -> dict[str, Any]:
     """Return paired benchmark summary with 95% bootstrap CIs and Wilcoxon p-values."""
-    bench_p = REPORTS_DIR / "benchmark_100seeds.json"
+    bench_p = REPORTS_DIR / "benchmark_organiser.json"
     if bench_p.exists():
         return json.loads(bench_p.read_text(encoding="utf-8"))
     rob_p = REPORTS_DIR / "robustness_results.json"
     if rob_p.exists():
         return json.loads(rob_p.read_text(encoding="utf-8"))
-    return {"summary": {}, "note": "Run scripts/run_benchmark.py to populate."}
+    return {"summary": {}, "note": "Run scripts/benchmark_organiser.py to populate."}
 
 
 @app.post("/predict/ignition")
@@ -411,7 +399,7 @@ def get_robustness() -> dict[str, Any]:
 def get_evaluation_suite() -> dict[str, Any]:
     """Return unified dual-evaluation scorecard (Accuracy + Scenario Benchmarks)."""
     models_p = REPORTS_DIR / "model_evaluation_full.json"
-    bench_p = REPORTS_DIR / "benchmark_100seeds.json"
+    bench_p = REPORTS_DIR / "benchmark_organiser.json"
     rob_p = REPORTS_DIR / "robustness_results.json"
     return {
         "accuracy_eval": (
@@ -421,16 +409,71 @@ def get_evaluation_suite() -> dict[str, Any]:
             json.loads(bench_p.read_text(encoding="utf-8")) if bench_p.exists() else {}
         ),
         "robustness": (json.loads(rob_p.read_text(encoding="utf-8")) if rob_p.exists() else {}),
+        **{
+            key: json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+            for key, p in (
+                ("blackout_eval", REPORTS_DIR / "blackout_cal01_eval.json"),
+                ("ignition_given", REPORTS_DIR / "ignition_given_metrics.json"),
+            )
+        },
+    }
+
+
+def _simulate_organiser(strategy: str, seed: int, max_steps: int) -> dict[str, Any]:
+    from fireline.data.organiser import load_organiser_terrain, load_organiser_weather
+    from fireline.evaluation.organiser_episode import ever_burned, run_organiser_episode
+
+    terr = load_organiser_terrain()
+    wx = load_organiser_weather(step=18)
+    frames: list[dict[str, Any]] = []
+    try:
+        res = run_organiser_episode(
+            sim=FireSim(load_sim_config("configs/cal01_fit.yaml"), device="cpu"),
+            terr_elev=terr.elevation_m,
+            terr_fuel=terr.fuel_density,
+            terr_moist=terr.fuel_moisture,
+            wind_mps=wx.wind_speed_mps,
+            wind_from_deg=wx.wind_from_deg,
+            strategy_id=strategy,
+            seed=seed,
+            max_steps=max_steps,
+            frames=frames,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc.args[0])) from exc
+    states = [f["state"] for f in frames]
+    return {
+        "world": "organiser",
+        "strategy": strategy,
+        "seed": seed,
+        "config_hash": config_hash({"strategy": strategy, "seed": seed, "max_steps": max_steps}),
+        "wind": {"speed_mps": wx.wind_speed_mps, "from_deg": wx.wind_from_deg},
+        "elevation": terr.elevation_m.round(1).tolist(),
+        "frames": [st.astype(int).tolist() for st in states],
+        "unit_frames": [f["units"] for f in frames],
+        "burning_series": [int((st == BURNING).sum()) for st in states],
+        "burned_series": [int(ever_burned(st).sum()) for st in states],
+        "burned_area_ha": res["burned_area_ha"],
+        "contained": bool(res["contained"]),
+        "containment_min": res["containment_min"],
+        "drops_used": int(res["drops_used"]),
+        "travel_distance_m": round(res["travel_km"] * 1000.0, 1),
     }
 
 
 @app.post("/simulate")
 def simulate_frames(
-    strategy: str = "O1",
-    seed: int = 42,
-    max_steps: int = 24,
+    strategy: str = "O4",
+    seed: int = 2000,
+    max_steps: int = 30,
 ) -> dict[str, Any]:
-    """Return downsampled elevation hillshade, step frames, unit tracks, and time series."""
+    """Return elevation, step frames, unit tracks, and time series.
+
+    Runs the benchmark episode on organiser terrain and crews; without organiser data it falls
+    back to a generated landscape and says so in ``world``.
+    """
+    if (Path("data/01_raw/core_reference") / "terrain.csv").exists():
+        return _simulate_organiser(strategy, seed, max_steps)
     sim_cfg = load_sim_config("configs/sim.yaml")
     sim = FireSim(sim_cfg, device="cpu")
     gen = torch.Generator(device=sim.device).manual_seed(seed)
@@ -497,6 +540,7 @@ def simulate_frames(
 
     final_s = batch.state[0].cpu().numpy()
     return {
+        "world": "synthetic",
         "strategy": strategy,
         "seed": seed,
         "config_hash": config_hash({"strategy": strategy, "seed": seed, "max_steps": max_steps}),
@@ -531,26 +575,53 @@ def blackout_eval() -> dict[str, Any]:
     """Return CAL01 variant evaluation (A2/A3/A4) and organiser-data ignition metrics."""
     cal_p = REPORTS_DIR / "blackout_cal01_eval.json"
     ign_p = REPORTS_DIR / "ignition_given_metrics.json"
-    bench_p = REPORTS_DIR / "benchmark_100seeds.json"
+    bench_p = REPORTS_DIR / "benchmark_organiser.json"
     return {
         "cal01_eval": json.loads(cal_p.read_text(encoding="utf-8")) if cal_p.exists() else {},
         "ignition_given": json.loads(ign_p.read_text(encoding="utf-8")) if ign_p.exists() else {},
-        "benchmark_100": json.loads(bench_p.read_text(encoding="utf-8"))
+        "benchmark_organiser": json.loads(bench_p.read_text(encoding="utf-8"))
         if bench_p.exists()
         else {},
     }
 
 
+def _confirmed_reports(scenario_id: str, checkpoint: int) -> tuple[Any, ...]:
+    from fireline.services.blackout import load_confirmed_reports
+
+    log_path = REPORTS_DIR / "confirmed_field_reports.jsonl"
+    return load_confirmed_reports(log_path, scenario_id, checkpoint)
+
+
+def _wind_payload(scenario_id: str, checkpoint: int) -> dict[str, Any] | None:
+    """Scenario wind; falls back to the saved report when raw organiser data is absent."""
+    from fireline.services.blackout import scenario_wind
+
+    try:
+        wind = scenario_wind(scenario_id, checkpoint)
+    except FileNotFoundError:
+        return None
+    if wind is None:
+        return None
+    return {"speed_mps": wind.wind_speed_mps, "from_deg": wind.wind_from_deg}
+
+
 @app.get("/blackout/forecast/{scenario_id}/{checkpoint}")
-def blackout_forecast(scenario_id: str, checkpoint: int) -> dict[str, Any]:
-    """Return 64x64 Blackout forecast probabilities, unobserved mask, and source stats."""
+def blackout_forecast(
+    scenario_id: str, checkpoint: int, include_reports: bool = True
+) -> dict[str, Any]:
+    """Return 64x64 Blackout forecast probabilities, unobserved mask, and source stats.
+
+    Row 0 is the southern edge of the map. Confirmed field reports trigger a live replay; the
+    frozen BLIND files on disk are never modified.
+    """
     sid = scenario_id.upper()
     npz_p = REPORTS_DIR / "blind" / sid / f"{sid}_step{checkpoint:02d}_forecast.npz"
     cal_eval_p = REPORTS_DIR / "blackout_cal01_eval.json"
     cal_eval = json.loads(cal_eval_p.read_text(encoding="utf-8")) if cal_eval_p.exists() else {}
     sources = cal_eval.get("learned_source_reliability", {})
 
-    if npz_p.exists():
+    reports = _confirmed_reports(sid, checkpoint) if include_reports else ()
+    if npz_p.exists() and not reports:
         z = np.load(npz_p)
         p_act = z["p_active_now"]
         p_aff = z["p_affected_now"]
@@ -558,39 +629,16 @@ def blackout_forecast(scenario_id: str, checkpoint: int) -> dict[str, Any]:
         p_n60 = z["p_new_60"]
         p_a30 = z["p_affected_30"]
         p_a60 = z["p_affected_60"]
+        unc = z["uncertainty_now"]
         obs = z["observed_count"]
-    elif sid == "CAL01":
-        from fireline.blackout.estimator import run_ensemble_estimator
-        from fireline.blackout.forecast import generate_forecast
-        from fireline.blackout.packets import (
-            DEFAULT_RAW_DIR,
-            load_calibration_truth,
-            load_packet_stream,
-            load_terrain,
-        )
-        from fireline.blackout.reliability import fit_source_reliability
+    elif sid == "CAL01" or (reports and npz_p.exists()):
+        from fireline.services.blackout import compute_forecast
 
-        terr = load_terrain(DEFAULT_RAW_DIR)
-        stream = load_packet_stream("CAL01", DEFAULT_RAW_DIR)
-        truth_all = load_calibration_truth(DEFAULT_RAW_DIR, "CAL01")
-        # Fit reliability strictly on cutoffs up to the one shown (never peek ahead)
-        causal_cutoffs = tuple(c for c in (18, 30, 42) if c <= checkpoint) or (18,)
-        rel = fit_source_reliability(stream, truth_all, fit_cutoffs=causal_cutoffs)
-        sim = FireSim(load_sim_config("configs/cal01_fit.yaml"), device="cpu")
-        est = run_ensemble_estimator(
-            sim=sim,
-            stream=stream,
-            terrain=terr,
-            checkpoint=checkpoint,
-            n_members=96,
-            source_stats=rel,
-            seed=42,
-        )
-        fc = generate_forecast(sim, est, seed=1042)
+        fc = compute_forecast(sid, checkpoint, reports=reports)
         p_act, p_aff = fc.p_active_now, fc.p_affected_now
         p_n30, p_n60 = fc.p_new_30, fc.p_new_60
         p_a30, p_a60 = fc.p_affected_30, fc.p_affected_60
-        obs = fc.observed_count
+        unc, obs = fc.uncertainty_now, fc.observed_count
     else:
         raise HTTPException(
             status_code=404,
@@ -609,7 +657,12 @@ def blackout_forecast(scenario_id: str, checkpoint: int) -> dict[str, Any]:
         "p_new_60": np.round(p_n60, 3).tolist(),
         "p_affected_30": np.round(p_a30, 3).tolist(),
         "p_affected_60": np.round(p_a60, 3).tolist(),
+        "uncertainty_now": np.round(unc, 3).tolist(),
         "observed_count": obs.astype(int).tolist(),
+        "wind": _wind_payload(sid, checkpoint),
+        "field_reports": [
+            {"cell_id": x.cell_id, "state": x.state, "event_step": x.event_step} for x in reports
+        ],
         "sources": sources,
         "summary": {
             "expected_active_now_ha": round(float(p_act.sum()), 1),
@@ -671,6 +724,11 @@ def confirm_field_report(req: FieldReportConfirmRequest) -> dict[str, Any]:
                 "Confirmed report requires cell_id and a known state. Fill missing fields first."
             ),
         )
+    if req.event_step is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Confirmed report requires event_step (the step when it was observed).",
+        )
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     log_path = REPORTS_DIR / "confirmed_field_reports.jsonl"
     dumped = req.model_dump()
@@ -684,6 +742,18 @@ def confirm_field_report(req: FieldReportConfirmRequest) -> dict[str, Any]:
     with open(log_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
     return {"status": "confirmed", "entry": entry}
+
+
+@app.post("/reports/clear")
+def clear_field_reports(scenario_id: str) -> dict[str, Any]:
+    """Withdraw a scenario's confirmed reports so its forecast returns to sensor data only."""
+    log_path = REPORTS_DIR / "confirmed_field_reports.jsonl"
+    if not log_path.exists():
+        return {"status": "cleared", "removed": 0}
+    lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    keep = [ln for ln in lines if json.loads(ln).get("scenario_id") != scenario_id.upper()]
+    log_path.write_text("".join(f"{ln}\n" for ln in keep), encoding="utf-8")
+    return {"status": "cleared", "removed": len(lines) - len(keep)}
 
 
 @app.get("/blackout/export/{scenario_id}/{checkpoint}/geojson")
@@ -733,7 +803,7 @@ def blackout_export_geojson(
 
 
 @app.get("/blackout/plan/{scenario_id}/{checkpoint}")
-def blackout_plan(scenario_id: str, checkpoint: int, strategy: str = "O1") -> dict[str, Any]:
+def blackout_plan(scenario_id: str, checkpoint: int, strategy: str = "O4") -> dict[str, Any]:
     """Generate organiser U1-U6 dispatch orders from Blackout forecast probabilities."""
     from fireline.services.dispatch import plan_organiser_dispatch
 
@@ -742,6 +812,7 @@ def blackout_plan(scenario_id: str, checkpoint: int, strategy: str = "O1") -> di
             scenario_id=scenario_id,
             checkpoint=checkpoint,
             strategy=strategy,
+            reports=_confirmed_reports(scenario_id.upper(), checkpoint),
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

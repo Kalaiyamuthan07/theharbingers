@@ -58,8 +58,8 @@ def test_predict_ignition_live() -> None:
 
 
 @pytest.mark.skipif(
-    not Path("reports/spread_unet.pt").exists(),
-    reason="Local reports/spread_unet.pt checkpoint not present",
+    not Path("reports/spread_residual_unet.pt").exists(),
+    reason="Local reports/spread_residual_unet.pt checkpoint not present",
 )
 def test_predict_spread_live() -> None:
     res = client.post(

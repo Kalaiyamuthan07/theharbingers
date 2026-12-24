@@ -1,8 +1,5 @@
-"""Thin root launcher delegating to ``src/fireline/cli.py``.
-
-Unconditionally places ``src/`` ahead of the repo root so this script never
-shadows the ``fireline`` package.
-"""
+#!/usr/bin/env python
+"""Fireline launcher: ``python fireline.py <command>``."""
 
 from __future__ import annotations
 
@@ -11,9 +8,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
-sys.path = [str(SRC)] + [p for p in sys.path if p not in (str(SRC), str(ROOT), "")]
 
-from fireline.cli import main  # noqa: E402
+if __name__ == "fireline":
+    # This file shares the package's name, so tools started from the repo root (uvicorn,
+    # python -m fireline...) import it first. Point them at the real package.
+    __path__ = [str(SRC / "fireline")]
+else:
+    sys.path = [str(SRC)] + [p for p in sys.path if p not in (str(SRC), str(ROOT), "")]
 
 if __name__ == "__main__":
+    from fireline.cli import main
+
     raise SystemExit(main())

@@ -4,7 +4,7 @@
   "n_train": 17500,
   "n_val": 3750,
   "n_test": 3750,
-  "mlflow_run_id": "a5e6f7ca63a54e14832e7d56a6a5866e",
+  "mlflow_run_id": "9be86155ffa24bc68f8ff348ffe70ad7",
   "baseline_logreg": {
     "auroc": 0.9466,
     "pr_auc": 0.9045,

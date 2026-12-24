@@ -11,6 +11,7 @@ export const STRATEGY_LABEL: Record<string, string> = {
   O1: "Risk-Weighted (O1)",
   O2: "Look-Ahead (O2)",
   O3: "Look-Ahead + Firebreaks (O3)",
+  O4: "Spread-Cutting (O4)",
 };
 
 export function drawGrid(
@@ -54,7 +55,7 @@ export function drawGrid(
         else if (st === 4) ctx.fillStyle = "#00c2d1";
         else ctx.fillStyle = `rgb(${38 + shade},${50 + shade},${38 + shade})`;
       }
-      ctx.fillRect(c * s, r * s, s, s);
+      ctx.fillRect(c * s, (h - 1 - r) * s, s, s); // row 0 is the southern edge
     }
   }
 
@@ -64,14 +65,14 @@ export function drawGrid(
     for (const [rr, cc] of overlayCells) {
       const dr = Math.floor(rr / 2);
       const dc = Math.floor(cc / 2);
-      ctx.strokeRect(dc * s + 1, dr * s + 1, s - 2, s - 2);
+      ctx.strokeRect(dc * s + 1, (h - 1 - dr) * s + 1, s - 2, s - 2);
     }
   }
 
   if (units && units.length > 0) {
     for (const u of units) {
       const x = u.c * s + s * 0.5;
-      const y = u.r * s + s * 0.5;
+      const y = (h - 1 - u.r) * s + s * 0.5;
       ctx.beginPath();
       if (u.type === "bulldozer") {
         ctx.fillStyle = "#f5b700";

@@ -1,5 +1,25 @@
 # Fireline — Methods
 
+## 0. Blackout estimator (`src/fireline/blackout/`, `src/fireline/services/blackout.py`)
+
+1. **Availability gate.** `visible_packets(checkpoint)` returns only packets with
+   `available_step <= checkpoint`. A test injects a future packet and requires an identical forecast.
+2. **Learned spread kernel.** `scripts/calibrate_cal01.py` fits
+   `logit p_ij = b0 + b1 fuel + b2 moisture + b3 slope + b4 wind_toward + b5 distance` on
+   `historical_transitions.csv` (scenarios 0..83). Neighbour hazards `-log(1 - p_ij)` add up, and
+   `P(ignite) = 1 - exp(-scale * sum)`. The old formula stopped all spread at 30% fuel moisture,
+   but organiser terrain reaches 40% and the transition data still shows ignitions there.
+3. **Particle filter.** 256 simulated fires replay from step 0 with varied wind, moisture and speed.
+   Each packet re-weights them using its source's false-alarm and miss rates, learned on CAL01
+   steps 18, 30 and 42.
+4. **Localised weights.** A fire can be right in the north and wrong in the south, so each cell gets its own
+   member weights from packets of the last three steps, decaying with distance (5 cells).
+   `p_new = p_affected_later - p_affected_now` still holds exactly.
+5. **Settings** were chosen by a 40-point grid on steps 18, 30 and 42, minimising summed Brier score.
+6. **Field reports** become packets only after an operator confirms them.
+7. **Planner.** Hungarian assignment on A* routes, using threat, travel time and the scenario's own wind.
+   It also names up to three cells where another observation would best reduce uncertainty.
+
 ## 1. Physics Engine (`src/fireline/simulation/engine.py`)
 
 Vectorised PyTorch stochastic cellular automaton on a fixed **64 × 64** grid
@@ -54,7 +74,8 @@ views, zero Python cell loops):
 - **Strategies (`optimisation/strategies.py`):** `B0` (no intervention), `B2`
   (nearest-front greedy), `O1` (risk-weighted Hungarian assignment), `O2`
   (`O1` + look-ahead rollouts blended with `ResidualSpreadUNet` + wind-shift
-  replanning), and `O3` (`O2` + bulldozer permanent `FIREBREAK` lines).
+  replanning), `O3` (`O2` + bulldozer permanent `FIREBREAK` lines), and `O4`, which ranks each burning cell by the
+  new ignitions it would cause before burning out (`FireSim.spread_potential`). The live planner uses O4.
 
 ## 5. Evaluation & Standout Features
 
@@ -65,4 +86,4 @@ views, zero Python cell loops):
   deterministic replay hash (`config_hash`), wind-shift replan marker,
   firebreak overlay coordinates, unit dispatch explanations, Pareto curve
   (`GET /pareto`), ignition feature importance (`GET /explain/ignition`), and
-  PSI drift report (`GET /data/drift`).
+  PSI drift between the organiser packet feeds (`GET /data/quality`).

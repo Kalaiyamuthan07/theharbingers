@@ -101,7 +101,7 @@ def test_blackout_cli_is_deterministic_and_records_config_hash(tmp_path: Path) -
     m1 = json.loads((out1 / "CAL01" / "manifest.json").read_text(encoding="utf-8"))
     assert "config_hash" in m1 and len(m1["config_hash"]) >= 8
     assert m1["n_members"] == 16
-    assert m1["variant"] == "A4"
+    assert m1["variant"] == "A5"
 
     a1 = np.load(out1 / "CAL01" / "CAL01_step18_forecast.npz")
     a2 = np.load(out2 / "CAL01" / "CAL01_step18_forecast.npz")

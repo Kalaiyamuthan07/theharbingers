@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
+import { getJsonOrRecorded } from "./geoMap";
 import { STRATEGY_LABEL } from "./gridCanvas";
+
+const CONDITION_LABEL: Record<string, string> = {
+  steady_wind: "Steady wind",
+  wind_shift_120deg: "120° wind shift",
+  wrong_planner_model: "Planner has wrong fire model",
+};
+
+type Scores = Record<string, Record<string, number>>;
 
 interface SuiteData {
   accuracy_eval?: {
@@ -13,31 +22,23 @@ interface SuiteData {
   scenario_benchmark?: {
     n_seeds?: number;
     summary?: Record<string, Record<string, unknown>>;
+    conditions?: Record<string, Record<string, Record<string, unknown>>>;
+  };
+  blackout_eval?: {
+    seeds?: number[];
+    eval_checkpoints?: number[];
+    shipped_variant?: string;
+    constant_guess?: Scores;
+    variants?: Record<string, { label?: string; mean: Scores }>;
+  };
+  ignition_given?: {
+    test_metrics?: Record<string, Record<string, number>>;
+    split?: { test_rows?: number };
   };
   robustness?: {
     perturbations?: string[];
     summary?: Record<string, Record<string, Record<string, number>>>;
   };
-}
-
-async function fetchJsonWithFallback<T>(
-  apiUrl: string,
-  demoUrl: string
-): Promise<{ data: T; isDemo: boolean }> {
-  try {
-    const r = await fetch(apiUrl);
-    const ct = r.headers.get("content-type") ?? "";
-    if (r.ok && ct.includes("application/json")) {
-      return { data: (await r.json()) as T, isDemo: false };
-    }
-  } catch {
-    // Fall through to static recorded run.
-  }
-  const dr = await fetch(demoUrl);
-  if (!dr.ok) {
-    throw new Error(`Neither ${apiUrl} nor ${demoUrl} returned JSON`);
-  }
-  return { data: (await dr.json()) as T, isDemo: true };
 }
 
 export function ScorecardTab() {
@@ -46,33 +47,30 @@ export function ScorecardTab() {
   const [explain, setExplain] = useState<{ feature: string; importance: number }[]>([]);
   const [view, setView] = useState<"all" | "accuracy" | "scenarios">("all");
   const [horizon, setHorizon] = useState<"1h" | "3h" | "6h">("6h");
+  const [condition, setCondition] = useState("steady_wind");
   const [demoMode, setDemoMode] = useState(false);
 
   useEffect(() => {
-    void fetchJsonWithFallback<SuiteData>("/evaluate/suite", "/demo/eval_suite.json")
-      .then(({ data, isDemo }) => {
+    void getJsonOrRecorded<SuiteData>("/evaluate/suite", "/demo/eval_suite.json")
+      .then(({ data, isRecorded }) => {
         setSuite(data);
-        if (isDemo) setDemoMode(true);
+        if (isRecorded) setDemoMode(true);
       })
       .catch(() => {});
-    void fetchJsonWithFallback<{ curve?: { n_units: number; burned_area_ha: number }[] }>(
+    void getJsonOrRecorded<{ curve?: { n_units: number; burned_area_ha: number }[] }>(
       "/pareto",
       "/demo/pareto.json"
     )
-      .then(({ data, isDemo }) => {
+      .then(({ data, isRecorded }) => {
         setPareto(data.curve ?? []);
-        if (isDemo) setDemoMode(true);
+        if (isRecorded) setDemoMode(true);
       })
       .catch(() => {});
-    void fetch("/explain/ignition")
-      .then((r) => {
-        const ct = r.headers.get("content-type") ?? "";
-        if (!r.ok || !ct.includes("application/json")) return null;
-        return r.json();
-      })
-      .then((b) => {
-        if (b?.importances) setExplain(b.importances);
-      })
+    void getJsonOrRecorded<{ importances?: { feature: string; importance: number }[] }>(
+      "/explain/ignition",
+      "/demo/explain.json"
+    )
+      .then(({ data }) => setExplain(data.importances ?? []))
       .catch(() => {});
   }, []);
 
@@ -81,7 +79,18 @@ export function ScorecardTab() {
     ([k, v]) => k !== "n_test_samples" && typeof v === "object"
   ) as [string, Record<string, number>][];
   const spreadRows = suite?.accuracy_eval?.spread?.horizons?.[horizon] ?? {};
-  const summary = suite?.scenario_benchmark?.summary ?? {};
+  const conditions = suite?.scenario_benchmark?.conditions ?? {};
+  const summary = conditions[condition] ?? suite?.scenario_benchmark?.summary ?? {};
+  const blackout = suite?.blackout_eval;
+  const blackoutRows: [string, string, Scores][] = [
+    ...(blackout?.constant_guess
+      ? ([["Baseline", "Constant guess", blackout.constant_guess]] as [string, string, Scores][])
+      : []),
+    ...Object.entries(blackout?.variants ?? {}).map(
+      ([id, v]) => [id, v.label ?? id, v.mean] as [string, string, Scores]
+    ),
+  ];
+  const givenRows = Object.entries(suite?.ignition_given?.test_metrics ?? {});
   const maxPareto = Math.max(...pareto.map((p) => p.burned_area_ha), 1);
   const maxImp = Math.max(...explain.map((e) => e.importance), 0.01);
   const robSummary = suite?.robustness?.summary ?? {};
@@ -90,10 +99,10 @@ export function ScorecardTab() {
     <>
       <div className="page-header">
         <div>
-          <h2 className="page-title">Dual Evaluation Scorecard</h2>
+          <h2 className="page-title">Evaluation Scorecard</h2>
           <p className="page-desc">
-            Ready for both ML accuracy judging and operational scenario judging. Holdouts are
-            flagged synthetic.
+            Results on organiser data come first. Tables built on generated data are labelled
+            synthetic.
           </p>
         </div>
         <div className="controls-row">
@@ -127,6 +136,83 @@ export function ScorecardTab() {
 
       {(view === "all" || view === "accuracy") && (
         <>
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title" style={{ margin: 0 }}>
+                Blackout reconstruction and forecast (CAL01, organiser data)
+              </h3>
+              <span className="pill pill-neutral">
+                Steps {blackout?.eval_checkpoints?.join(", ") ?? "—"} · {blackout?.seeds?.length ?? 0} seeds
+              </span>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Variant</th>
+                    <th className="num">Affected IoU</th>
+                    <th className="num">Affected Brier</th>
+                    <th className="num">Active PR-AUC</th>
+                    <th className="num">New +30 min PR-AUC</th>
+                    <th className="num">New +60 min PR-AUC</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {blackoutRows.map(([id, label, m]) => (
+                    <tr key={id} className={id === blackout?.shipped_variant ? "row-highlight" : ""}>
+                      <td>
+                        <strong>{id}</strong> {label}
+                        {id === blackout?.shipped_variant ? " (shipped)" : ""}
+                      </td>
+                      <td className="num mono">{m.affected_now.iou.toFixed(3)}</td>
+                      <td className="num mono">{m.affected_now.brier.toFixed(3)}</td>
+                      <td className="num mono">{m.active_now.pr_auc.toFixed(3)}</td>
+                      <td className="num mono">{m.new_30.pr_auc.toFixed(3)}</td>
+                      <td className="num mono">{m.new_60.pr_auc.toFixed(3)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title" style={{ margin: 0 }}>
+                Next-step ignition (historical_transitions.csv, organiser data)
+              </h3>
+              <span className="pill pill-neutral">
+                {suite?.ignition_given?.split?.test_rows ?? "—"} test rows, unseen scenarios
+              </span>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th className="num">F1</th>
+                    <th className="num">AUROC</th>
+                    <th className="num">PR-AUC</th>
+                    <th className="num">Brier</th>
+                    <th className="num">ECE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {givenRows.map(([name, m]) => (
+                    <tr key={name}>
+                      <td><strong>{name.replaceAll("_", " ")}</strong></td>
+                      <td className="num mono">{m.f1?.toFixed(3)}</td>
+                      <td className="num mono">{m.auroc?.toFixed(3)}</td>
+                      <td className="num mono">{m.pr_auc?.toFixed(3)}</td>
+                      <td className="num mono">{m.brier?.toFixed(4)}</td>
+                      <td className="num mono">{m.ece?.toFixed(4)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div className="card">
             <div className="card-header">
               <h3 className="card-title" style={{ margin: 0 }}>
@@ -231,7 +317,7 @@ export function ScorecardTab() {
                   </div>
                 ))
               ) : (
-                <p style={{ color: "var(--muted)" }}>Loading feature attribution…</p>
+                <p style={{ color: "var(--muted)" }}>No feature attribution available.</p>
               )}
             </div>
           </div>
@@ -245,7 +331,17 @@ export function ScorecardTab() {
               <h3 className="card-title" style={{ margin: 0 }}>
                 Scenario Eval — Paired Benchmark ({suite?.scenario_benchmark?.n_seeds ?? 0} Seeds)
               </h3>
-              <span className="pill pill-neutral">95% Bootstrap CI · Wilcoxon</span>
+              <div className="segmented" role="group" aria-label="Wind condition">
+                {Object.keys(conditions).map((c) => (
+                  <button
+                    key={c}
+                    className={`seg-btn${condition === c ? " active" : ""}`}
+                    onClick={() => setCondition(c)}
+                  >
+                    {CONDITION_LABEL[c] ?? c}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="table-wrap">
               <table className="data-table">
@@ -255,6 +351,8 @@ export function ScorecardTab() {
                     <th className="num">Mean Burned (ha)</th>
                     <th className="num">95% CI</th>
                     <th className="num">Contained</th>
+                    <th className="num">Time (min)</th>
+                    <th className="num">Travel (km)</th>
                     <th className="num">Drops</th>
                     <th className="num">vs B0</th>
                   </tr>
@@ -276,6 +374,12 @@ export function ScorecardTab() {
                           {ba ? `${ba.ci_low.toFixed(0)}–${ba.ci_high.toFixed(0)}` : "—"}
                         </td>
                         <td className="num">{Math.round(Number(m.contained_rate ?? 0) * 100)}%</td>
+                        <td className="num mono">
+                          {(m.containment_min as { mean: number } | undefined)?.mean.toFixed(0) ?? "—"}
+                        </td>
+                        <td className="num mono">
+                          {(m.travel_km as { mean: number } | undefined)?.mean.toFixed(1) ?? "—"}
+                        </td>
                         <td className="num mono">{dr ? dr.mean.toFixed(1) : "—"}</td>
                         <td className="num">
                           <span className={`pill ${red > 0 ? "pill-ok" : "pill-neutral"}`}>
@@ -288,6 +392,10 @@ export function ScorecardTab() {
                 </tbody>
               </table>
             </div>
+            <p style={{ color: "var(--text-secondary)", fontSize: 12, marginBottom: 0 }}>
+              Same ignition, terrain and U1–U6 fleet for every strategy. Crews start 40 minutes late
+              and must drive to the fire. Runs that never contain the fire count as 300 minutes.
+            </p>
           </div>
 
           <div className="split-equal">

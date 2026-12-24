@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+import torch
+from scipy.ndimage import uniform_filter
 from scipy.optimize import linear_sum_assignment
 
 from fireline.blackout.packets import (
@@ -16,12 +19,21 @@ from fireline.blackout.packets import (
     rc_to_cell_id,
 )
 from fireline.data.organiser import (
+    OrganiserTerrain,
+    OrganiserWeatherSummary,
     load_organiser_resources,
     load_organiser_terrain,
     load_organiser_weather,
 )
 from fireline.optimisation.routing import a_star_path
 from fireline.optimisation.strategies import _downwind_head_bonus
+from fireline.services.blackout import (
+    DEFAULT_CONFIG,
+    FieldReport,
+    compute_forecast,
+    scenario_wind,
+)
+from fireline.simulation.engine import FireSim, SimBatchState, load_sim_config
 
 VALID_SCENARIOS = frozenset({"CAL01", "BLIND01", "BLIND02"})
 DEFAULT_BLIND_DIR = Path("reports/blind")
@@ -33,41 +45,67 @@ def _load_blackout_probs(
     checkpoint: int,
     raw_dir: Path,
     blind_dir: Path,
-) -> tuple[np.ndarray, np.ndarray, str]:
-    """Return ``(p_active_now, p_new_60, prob_source)`` for the given scenario and step."""
+    reports: tuple[FieldReport, ...] = (),
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str]:
+    """Return ``(p_active_now, p_affected_now, p_new_60, uncertainty_now, prob_source)``."""
     npz_path = blind_dir / scenario_id / f"{scenario_id}_step{checkpoint}_forecast.npz"
-    if npz_path.exists():
+    if npz_path.exists() and not reports:
         data = np.load(npz_path)
         return (
             np.asarray(data["p_active_now"], dtype=np.float32),
+            np.asarray(data["p_affected_now"], dtype=np.float32),
             np.asarray(data["p_new_60"], dtype=np.float32),
+            np.asarray(data["uncertainty_now"], dtype=np.float32),
             str(npz_path.as_posix()),
         )
-
-    if scenario_id == "CAL01":
-        from fireline.blackout.estimator import run_ensemble_estimator
-        from fireline.blackout.forecast import generate_forecast
-        from fireline.blackout.packets import load_packet_stream, load_terrain
-        from fireline.simulation.engine import FireSim, load_sim_config
-
-        sim = FireSim(load_sim_config("configs/cal01_fit.yaml"), device="cpu")
-        terr = load_terrain(raw_dir)
-        stream = load_packet_stream("CAL01", raw_dir)
-        est = run_ensemble_estimator(
-            sim=sim,
-            stream=stream,
-            terrain=terr,
-            checkpoint=checkpoint,
-            n_members=64,
-            seed=42,
-        )
-        fc = generate_forecast(sim, est, seed=1042)
-        return fc.p_active_now, fc.p_new_60, "computed_cal01_replay"
+    if scenario_id == "CAL01" or reports:
+        fc = compute_forecast(scenario_id, checkpoint, raw_dir=raw_dir, reports=reports)
+        source = f"live_replay_with_{len(reports)}_field_reports" if reports else "live_replay"
+        return fc.p_active_now, fc.p_affected_now, fc.p_new_60, fc.uncertainty_now, source
 
     raise FileNotFoundError(
         f"Saved forecast not found for {scenario_id} step {checkpoint}: {npz_path}. "
         f"Run: python fireline.py blackout --scenario {scenario_id}"
     )
+
+
+def _spread_potential(
+    terrain: OrganiserTerrain, weather: OrganiserWeatherSummary, p_affected: np.ndarray
+) -> np.ndarray:
+    """Expected new ignitions per burning cell under the learned kernel and current wind."""
+    sim = FireSim(load_sim_config(DEFAULT_CONFIG), device="cpu")
+
+    def grid(a: np.ndarray) -> torch.Tensor:
+        return torch.from_numpy(np.asarray(a, dtype=np.float32)).unsqueeze(0)
+
+    shape = (1, GRID_H, GRID_W)
+    batch = SimBatchState(
+        state=torch.zeros(shape, dtype=torch.int64),
+        burn_age=torch.zeros(shape, dtype=torch.int64),
+        elevation=grid(terrain.elevation_m),
+        fuel_density=grid(terrain.fuel_density),
+        fuel_moisture=grid(terrain.fuel_moisture),
+        wind_speed=torch.full(shape, float(weather.wind_speed_mps)),
+        wind_dir_from=torch.full(shape, float(weather.wind_from_deg)),
+        suppression_timer=torch.zeros(shape, dtype=torch.int64),
+    )
+    return sim.spread_potential(batch, unburned=grid(1.0 - p_affected))[0].numpy()
+
+
+def recommend_recon(
+    uncertainty: np.ndarray, p_new_60: np.ndarray, burnable: np.ndarray, k: int = 3
+) -> list[dict[str, Any]]:
+    """Cells where one more look would most reduce doubt about fire that matters soon."""
+    value = uniform_filter(uncertainty * (0.5 + p_new_60), size=5, mode="constant") * burnable
+    return [
+        {
+            "cell_id": rc_to_cell_id(r, c),
+            "target": [r, c],
+            "value": round(v, 4),
+            "uncertainty": round(float(uncertainty[r, c]), 3),
+        }
+        for r, c, v in _select_candidate_cells(value, k=k, min_sep=10)
+    ]
 
 
 def _select_candidate_cells(
@@ -95,14 +133,16 @@ def _select_candidate_cells(
 def plan_organiser_dispatch(
     scenario_id: str,
     checkpoint: int,
-    strategy: str = "O1",
+    strategy: str = "O4",
     raw_dir: Path = DEFAULT_RAW_DIR,
     blind_dir: Path = DEFAULT_BLIND_DIR,
+    reports: tuple[FieldReport, ...] = (),
 ) -> dict[str, Any]:
     """Generate dispatch orders for organiser fleet ``U1``..``U6``.
 
-    Uses organiser ``resources.csv``, ``terrain.csv``, ``weather.csv``, and
-    Blackout forecast probabilities (never synthetic random grids).
+    Uses organiser ``resources.csv`` and ``terrain.csv``, Blackout forecast probabilities, and
+    the scenario's own wind packets that had arrived by ``checkpoint``. The reference
+    ``weather.csv`` has no wind shift, so it is only a fallback when no packet has arrived.
     """
     sid = str(scenario_id).strip().upper()
     if sid not in VALID_SCENARIOS:
@@ -114,15 +154,28 @@ def plan_organiser_dispatch(
     units = load_organiser_resources(raw_dir)
     terrain = load_organiser_terrain(raw_dir)
     weather = load_organiser_weather(raw_dir, step=checkpoint)
-    p_act, p_new60, prob_source = _load_blackout_probs(sid, checkpoint, raw_dir, blind_dir)
+    wind = scenario_wind(sid, checkpoint, raw_dir)
+    if wind is not None:
+        weather = replace(
+            weather, wind_speed_mps=wind.wind_speed_mps, wind_from_deg=wind.wind_from_deg
+        )
+    p_act, p_affected, p_new60, uncertainty, prob_source = _load_blackout_probs(
+        sid, checkpoint, raw_dir, blind_dir, reports
+    )
+    burnable = terrain.fuel_density > 0.01
 
-    # Threat score blends active fire, +60 min expansion risk, cleaned fuel load,
-    # and a downwind head bonus so O1/O2/O3 target reachable cells ahead of the front.
-    base_threat = (0.55 * p_act + 0.45 * p_new60) * (0.5 + 0.5 * terrain.fuel_density)
+    # O4 ranks cells by the new fire they would cause. The older O1-O3 score blends active
+    # fire, +60 min risk and fuel with a bonus for the downwind head.
+    base_threat = (0.55 * p_act + 0.45 * p_new60) * (0.5 + 0.5 * terrain.fuel_density) * burnable
     active_mask = (p_act >= 0.35) | (p_new60 >= 0.25)
     head_bonus = _downwind_head_bonus(active_mask, weather.wind_from_deg)
     strat = strategy.upper()
-    if strat in {"O1", "O2", "O3"}:
+    if strat == "O4":
+        potential = _spread_potential(terrain, weather, p_affected)
+        caused = p_act * potential
+        caused = caused / max(float(caused.max()), 1e-6)
+        threat_grid = (caused + 0.25 * p_new60 * terrain.fuel_density) * burnable
+    elif strat in {"O1", "O2", "O3"}:
         threat_grid = base_threat * (1.0 + 0.35 * head_bonus)
     else:
         threat_grid = base_threat
@@ -135,6 +188,7 @@ def plan_organiser_dispatch(
         n_c = len(candidates)
         cost = np.zeros((n_u, n_c), dtype=np.float64)
         route_cache: dict[tuple[int, int], tuple[bool, float, float]] = {}
+        paths: dict[tuple[int, int], list[tuple[int, int]]] = {}
         for i, u in enumerate(units):
             start_rc = (int(round(u.row)), int(round(u.col)))
             for j, (tr, tc, th) in enumerate(candidates):
@@ -149,6 +203,7 @@ def plan_organiser_dispatch(
                     route_cache[(i, j)] = (False, float("inf"), float("inf"))
                     cost[i, j] = UNREACHABLE_PENALTY
                     continue
+                paths[(i, j)] = route.path
                 dist_cells = route.distance_m / 100.0
                 eta_steps = dist_cells / max(u.speed_offroad, 0.1)
                 route_cache[(i, j)] = (True, route.distance_m, route.cost)
@@ -197,6 +252,7 @@ def plan_organiser_dispatch(
                     "capacity_cells": u.capacity,
                     "cooldown_steps": u.cooldown_steps,
                     "reason": reason,
+                    "path": [list(rc) for rc in paths.get((ui, ci), [])],
                 }
             )
 
@@ -208,7 +264,11 @@ def plan_organiser_dispatch(
         "data_source": {
             "resources": "data/01_raw/core_reference/resources.csv",
             "terrain": "data/01_raw/core_reference/terrain.csv",
-            "weather": "data/01_raw/core_reference/weather.csv",
+            "weather": (
+                "scenario wind packets"
+                if wind is not None
+                else "data/01_raw/core_reference/weather.csv"
+            ),
             "forecast_probs": prob_source,
             "terrain_cleaned": {
                 "duplicates_removed": terrain.duplicates_removed,
@@ -227,4 +287,5 @@ def plan_organiser_dispatch(
         "grid_shape": [GRID_H, GRID_W],
         "n_units": len(units),
         "orders": orders,
+        "recon_targets": recommend_recon(uncertainty, p_new60, burnable),
     }

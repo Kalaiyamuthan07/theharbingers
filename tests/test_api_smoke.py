@@ -26,6 +26,7 @@ def test_mission_upload_and_run_flow(
     mission_dir = tmp_path / "missions"
     monkeypatch.setattr(api_app, "REPORTS_DIR", reports_dir)
     monkeypatch.setattr(api_app, "MISSION_DIR", mission_dir)
+    monkeypatch.setattr(api_app, "MISSION_YAML", tmp_path / "last_run.yaml")
     csv_bytes = (
         b"obs_time,iy,ix,ELEV_FT,WSPD_KMH,wind_towards,TEMP_F,RH_PCT,fuel_class\n"
         b"2026-12-19 08:00:00,10,12,5249.34,18.0,45.0,86.0,40.0,2\n"
@@ -87,10 +88,12 @@ def test_whatif_deterministic_replay_and_standout_endpoints():
 
     pareto = client.get("/pareto")
     assert pareto.status_code == 200
-    assert len(pareto.json()["curve"]) == 4
+    assert len(pareto.json()["curve"]) == 6
 
     explain = client.get("/explain/ignition")
     assert explain.status_code == 200
 
-    drift = client.get("/data/drift")
-    assert drift.status_code == 200
+    quality = client.get("/data/quality")
+    assert quality.status_code == 200
+    blind = quality.json()["scenarios"]["BLIND01"]
+    assert blind["drift_vs_cal01"]["features"]["wind_from_deg"]["status"] == "high"

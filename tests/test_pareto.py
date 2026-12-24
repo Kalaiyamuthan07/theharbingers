@@ -29,6 +29,6 @@ def test_pareto_serves_saved_real_runs_without_scaling_proxy() -> None:
     assert res.status_code == 200
     body = res.json()
     assert body == saved
-    assert len(body["curve"]) == 4
+    assert [p["n_units"] for p in body["curve"]] == [1, 2, 3, 4, 5, 6]
     assert body["n_seeds"] >= 10
     assert body["is_synthetic"] is True

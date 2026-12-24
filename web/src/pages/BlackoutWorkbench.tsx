@@ -1,4 +1,29 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  drawFireMap,
+  getJson,
+  getJsonOrRecorded,
+  type MapOrder,
+  type MapRecon,
+  type MapReport,
+} from "../components/geoMap";
+import { WindDial } from "../components/WindDial";
+
+const CHECKPOINTS = [18, 30, 42, 54, 66];
+const ROUTE_MS = 1600;
+
+interface Order extends MapOrder {
+  start_cell: string;
+  target_cell: string;
+  eta_steps: number;
+  capacity_cells: number;
+  reason: string;
+}
+
+interface Plan {
+  orders?: Order[];
+  recon_targets?: MapRecon[];
+}
 
 interface BlackoutForecastData {
   scenario_id: string;
@@ -10,6 +35,9 @@ interface BlackoutForecastData {
   p_affected_30: number[][];
   p_affected_60: number[][];
   observed_count: number[][];
+  uncertainty_now: number[][];
+  wind: { speed_mps: number; from_deg: number } | null;
+  field_reports: (MapReport & { event_step: number })[];
   sources: Record<string, { source_id: string; false_alarm_rate: number; miss_rate: number; n_obs: number; flagged_count: number }>;
   summary: {
     expected_active_now_ha: number;
@@ -24,6 +52,13 @@ interface BlackoutForecastData {
   truth_burning_now?: number[][];
 }
 
+function doubtColor(v: number): string {
+  if (v < 0.03) return "#1b222a";
+  if (v < 0.08) return "#24405e";
+  if (v < 0.16) return "#3a72ad";
+  return "#5aa9ff";
+}
+
 function fireColor(p: number): string {
   if (p < 0.05) return "#1b222a";
   if (p < 0.25) return "#4a3f1a";
@@ -32,41 +67,10 @@ function fireColor(p: number): string {
   return "#ff4d1c";
 }
 
-function drawBlackoutMap(
-  canvas: HTMLCanvasElement | null,
-  probs: number[][],
-  observed: number[][],
-  showHatch: boolean
-) {
-  if (!canvas || !probs.length) return;
-  const h = probs.length;
-  const w = probs[0].length;
-  const s = 8;
-  canvas.width = w * s;
-  canvas.height = h * s;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  for (let r = 0; r < h; r++) {
-    for (let c = 0; c < w; c++) {
-      ctx.fillStyle = fireColor(probs[r][c]);
-      ctx.fillRect(c * s, r * s, s, s);
-      if (showHatch && observed[r][c] === 0) {
-        ctx.strokeStyle = "#3a4450";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(c * s, r * s + s);
-        ctx.lineTo(c * s + s, r * s);
-        ctx.stroke();
-      }
-    }
-  }
-}
-
 export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) {
-  const [scenario, setScenario] = useState("CAL01");
-  const [checkpoint, setCheckpoint] = useState(42);
-  const [layer, setLayer] = useState<"active" | "affected" | "new30" | "new60">(
+  const [scenario, setScenario] = useState("BLIND02");
+  const [checkpoint, setCheckpoint] = useState(18);
+  const [layer, setLayer] = useState<"active" | "affected" | "new30" | "new60" | "doubt">(
     mode === "forecast" ? "new60" : "affected"
   );
   const [showHatch, setShowHatch] = useState(true);
@@ -74,17 +78,12 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [approved, setApproved] = useState(false);
-  const [orders, setOrders] = useState<
-    {
-      unit_id: string;
-      start_cell: string;
-      target_cell: string;
-      action_type: string;
-      eta_steps: number;
-      capacity_cells: number;
-      reason: string;
-    }[]
-  >([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [recon, setRecon] = useState<MapRecon[]>([]);
+  const [showPlan, setShowPlan] = useState(true);
+  const [recorded, setRecorded] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const [ordersErr, setOrdersErr] = useState<string | null>(null);
   const [msgText, setMsgText] = useState("");
   const [parsedMsg, setParsedMsg] = useState<{
@@ -94,6 +93,7 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
     source_id: string | null;
     direction: string | null;
     confidence: number | null;
+    event_step: number | null;
     missing_fields: string[];
   } | null>(null);
   const [msgStatus, setMsgStatus] = useState<string | null>(null);
@@ -109,41 +109,51 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
     setLoading(true);
     setErr(null);
     setApproved(false);
-    void fetch(`/blackout/forecast/${scenario}/${checkpoint}`)
-      .then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json();
+    void getJsonOrRecorded<BlackoutForecastData>(
+      `/blackout/forecast/${scenario}/${checkpoint}`,
+      `/demo/blackout/${scenario}_${checkpoint}_forecast.json`
+    )
+      .then(({ data: d, isRecorded }) => {
+        if (!active) return;
+        setData(d);
+        setRecorded(isRecorded);
       })
-      .then((d: BlackoutForecastData) => {
-        if (active) setData(d);
-      })
-      .catch((e) => {
-        if (active) setErr(String(e));
+      .catch((e: Error) => {
+        if (active) setErr(e.message);
       })
       .finally(() => {
         if (active) setLoading(false);
       });
-    void fetch(`/blackout/plan/${scenario}/${checkpoint}`)
-      .then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json();
+    void getJsonOrRecorded<Plan>(
+      `/blackout/plan/${scenario}/${checkpoint}`,
+      `/demo/blackout/${scenario}_${checkpoint}_plan.json`
+    )
+      .then(({ data: d }) => {
+        if (!active) return;
+        setOrders(d.orders ?? []);
+        setRecon(d.recon_targets ?? []);
+        setOrdersErr(null);
       })
-      .then((d: { orders?: typeof orders }) => {
-        if (active) {
-          setOrders(d.orders ?? []);
-          setOrdersErr(null);
-        }
-      })
-      .catch((e) => {
-        if (active) {
-          setOrders([]);
-          setOrdersErr(String(e));
-        }
+      .catch((e: Error) => {
+        if (!active) return;
+        setOrders([]);
+        setRecon([]);
+        setOrdersErr(e.message);
       });
     return () => {
       active = false;
     };
-  }, [scenario, checkpoint]);
+  }, [scenario, checkpoint, refresh]);
+
+  useEffect(() => {
+    if (!playing || loading) return;
+    const id = window.setTimeout(() => {
+      const next = CHECKPOINTS[CHECKPOINTS.indexOf(checkpoint) + 1];
+      if (next === undefined) setPlaying(false);
+      else setCheckpoint(next);
+    }, ROUTE_MS + 1200);
+    return () => window.clearTimeout(id);
+  }, [playing, loading, checkpoint]);
 
   useEffect(() => {
     if (!data) return;
@@ -154,12 +164,43 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
           ? data.p_new_30
           : layer === "new60"
             ? data.p_new_60
-            : data.p_affected_now;
-    drawBlackoutMap(mainRef.current, grid, data.observed_count, showHatch);
+            : layer === "doubt"
+              ? data.uncertainty_now
+              : data.p_affected_now;
+    const draw = (progress: number) =>
+      drawFireMap(
+        mainRef.current,
+        grid,
+        layer === "doubt" ? doubtColor : fireColor,
+        showHatch ? data.observed_count : null,
+        { ...(showPlan ? { orders, recon } : {}), reports: data.field_reports },
+        progress
+      );
     if (data.truth_available && data.truth_affected_now) {
-      drawBlackoutMap(truthRef.current, data.truth_affected_now, data.observed_count, false);
+      drawFireMap(
+        truthRef.current,
+        layer === "active" && data.truth_burning_now
+          ? data.truth_burning_now
+          : data.truth_affected_now,
+        fireColor,
+        null
+      );
     }
-  }, [data, layer, showHatch]);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!showPlan || !orders.length || still) {
+      draw(1);
+      return;
+    }
+    let frame = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - t0) / ROUTE_MS);
+      draw(t);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [data, layer, showHatch, showPlan, orders, recon]);
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
@@ -171,7 +212,8 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
               : "Forecast — Chance of new fire (+30 / +60 min)"}
           </h2>
           <p className="page-desc">
-            Unobserved cells are shown with a grey diagonal hatch. Uncertainty is never hidden.
+            Rebuilt only from sensor packets that had arrived by this step. Hatched cells have never
+            been observed.
           </p>
         </div>
         <div className="controls-row">
@@ -182,8 +224,8 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
             onChange={(e) => setScenario(e.target.value)}
           >
             <option value="CAL01">CAL01 (labelled calibration)</option>
-            <option value="BLIND01">BLIND01 (frozen blind run)</option>
-            <option value="BLIND02">BLIND02 (frozen blind run)</option>
+            <option value="BLIND01">BLIND01 (blind, no truth)</option>
+            <option value="BLIND02">BLIND02 (blind, no truth)</option>
           </select>
           <select
             className="select-input"
@@ -191,7 +233,7 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
             value={checkpoint}
             onChange={(e) => setCheckpoint(Number(e.target.value))}
           >
-            {[18, 30, 42, 54, 66].map((ck) => (
+            {CHECKPOINTS.map((ck) => (
               <option key={ck} value={ck}>
                 Step {ck} ({ck * 10} min)
               </option>
@@ -205,14 +247,37 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
             />
             Hatch unobserved
           </label>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+            <input
+              type="checkbox"
+              checked={showPlan}
+              onChange={(e) => setShowPlan(e.target.checked)}
+            />
+            Show plan
+          </label>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              if (!playing && checkpoint === 66) setCheckpoint(18);
+              setPlaying((p) => !p);
+            }}
+          >
+            {playing ? "Pause" : "Play timeline"}
+          </button>
         </div>
       </div>
 
-      {err && <div className="notice-error">{err}</div>}
+      {err && <div className="notice-error" role="alert">{err}</div>}
+      {recorded && (
+        <div className="notice-recorded" role="status">
+          Recorded run. The API is offline, so field reports cannot change this map.
+        </div>
+      )}
 
       <div className="blackout-layout">
         {/* Left: Sources panel */}
         <aside className="card" style={{ marginBottom: 0 }}>
+          {data?.wind && <WindDial fromDeg={data.wind.from_deg} speed={data.wind.speed_mps} />}
           <h3 className="card-title">Sources</h3>
           {data ? (
             <div style={{ display: "grid", gap: 10 }}>
@@ -253,6 +318,7 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
               <button className={`seg-btn${layer === "affected" ? " active" : ""}`} onClick={() => setLayer("affected")}>Affected now</button>
               <button className={`seg-btn${layer === "new30" ? " active" : ""}`} onClick={() => setLayer("new30")}>New +30m</button>
               <button className={`seg-btn${layer === "new60" ? " active" : ""}`} onClick={() => setLayer("new60")}>New +60m</button>
+              <button className={`seg-btn${layer === "doubt" ? " active" : ""}`} onClick={() => setLayer("doubt")}>Uncertainty</button>
             </div>
             {loading && <span className="mono" style={{ fontSize: 11, color: "var(--accent-signal)" }}>LOADING…</span>}
           </div>
@@ -263,18 +329,33 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
                 <canvas ref={mainRef} className="sim-canvas" aria-label="64 by 64 fire probability map" />
               </div>
               <div className="legend">
-                <span className="legend-item"><span className="swatch" style={{ background: "#4a3f1a" }} /> Low</span>
-                <span className="legend-item"><span className="swatch" style={{ background: "#f5b700" }} /> Mod</span>
-                <span className="legend-item"><span className="swatch" style={{ background: "#ff7a1a" }} /> High</span>
-                <span className="legend-item"><span className="swatch" style={{ background: "#ff4d1c" }} /> Extreme</span>
-                <span className="legend-item"><span className="swatch hatch-swatch" /> Unobserved</span>
+                {layer === "doubt" ? (
+                  <>
+                    <span className="legend-item"><span className="swatch" style={{ background: "#24405e" }} /> Some doubt</span>
+                    <span className="legend-item"><span className="swatch" style={{ background: "#5aa9ff" }} /> Most doubt</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="legend-item"><span className="swatch" style={{ background: "#4a3f1a" }} /> 5–25%</span>
+                    <span className="legend-item"><span className="swatch" style={{ background: "#f5b700" }} /> 25–50%</span>
+                    <span className="legend-item"><span className="swatch" style={{ background: "#ff7a1a" }} /> 50–78%</span>
+                    <span className="legend-item"><span className="swatch" style={{ background: "#ff4d1c" }} /> Over 78%</span>
+                  </>
+                )}
+                {showPlan && (
+                  <>
+                    <span className="legend-item"><span className="swatch" style={{ background: "#3fd2c7", borderRadius: "50%" }} /> Unit and route</span>
+                    <span className="legend-item"><span className="swatch recon-swatch" /> Look here next</span>
+                  </>
+                )}
+                <span className="legend-item"><span className="swatch hatch-swatch" /> Never observed</span>
               </div>
             </div>
 
             {data?.truth_available && (
               <div>
                 <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-                  Ground truth (CAL01 replay only)
+                  Ground truth: {layer === "active" ? "burning now" : "affected now"} (CAL01 only)
                 </div>
                 <div className="canvas-frame">
                   <canvas ref={truthRef} className="sim-canvas" aria-label="CAL01 ground truth map" />
@@ -402,6 +483,7 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
                     <div>State: <strong>{parsedMsg.state ?? "unknown"}</strong></div>
                     <div>Source: <strong className="mono">{parsedMsg.source_id ?? "unknown"}</strong></div>
                     <div>Direction: <strong>{parsedMsg.direction ?? "—"}</strong></div>
+                    <div>Observed at step: <strong className="mono">{parsedMsg.event_step ?? checkpoint}</strong></div>
                     {parsedMsg.missing_fields.length > 0 && (
                       <div style={{ color: "var(--warn)", marginTop: 4 }}>
                         Missing: {parsedMsg.missing_fields.join(", ")}
@@ -410,7 +492,7 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
                     <button
                       className="btn btn-primary"
                       style={{ width: "100%", marginTop: 6 }}
-                      disabled={!parsedMsg.cell_id || !parsedMsg.state}
+                      disabled={!parsedMsg.cell_id || !parsedMsg.state || parsedMsg.state === "unknown"}
                       onClick={() => {
                         void fetch("/reports/confirm", {
                           method: "POST",
@@ -422,19 +504,42 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
                             state: parsedMsg.state,
                             source_id: parsedMsg.source_id,
                             direction: parsedMsg.direction,
-                            confidence: parsedMsg.confidence
+                            confidence: parsedMsg.confidence,
+                            event_step: parsedMsg.event_step ?? checkpoint
                           })
                         })
                           .then(async (r) => {
                             if (!r.ok) throw new Error(await r.text());
-                            setMsgStatus("Confirmed and logged.");
+                            setMsgStatus("Confirmed. The map now includes this report.");
+                            setRefresh((n) => n + 1);
                             setParsedMsg(null);
                             setMsgText("");
                           })
                           .catch((e) => setMsgStatus(String(e)));
                       }}
                     >
-                      Confirm & log report
+                      Confirm and update map
+                    </button>
+                  </div>
+                )}
+                {data.field_reports.length > 0 && (
+                  <div style={{ marginTop: 8, fontSize: 12 }}>
+                    <strong>{data.field_reports.length}</strong> confirmed{" "}
+                    {data.field_reports.length === 1 ? "report is" : "reports are"} shaping this map
+                    ({data.field_reports.map((f) => f.cell_id).join(", ")}).
+                    <button
+                      className="btn"
+                      style={{ width: "100%", marginTop: 6 }}
+                      onClick={() => {
+                        void getJson(`/reports/clear?scenario_id=${scenario}`, { method: "POST" })
+                          .then(() => {
+                            setMsgStatus("Reports withdrawn.");
+                            setRefresh((n) => n + 1);
+                          })
+                          .catch((e: Error) => setMsgStatus(e.message));
+                      }}
+                    >
+                      Withdraw reports
                     </button>
                   </div>
                 )}

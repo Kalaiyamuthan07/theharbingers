@@ -1,98 +1,132 @@
 # Fireline
 
-Offline wildfire simulation, state estimation, forecasting, and multi-agent containment platform (**64 × 64** grid, **100 m/cell**, **10-minute** steps). Built with **PyTorch**, **FastAPI**, and **React + Vite** in the **Field Console** dark instrument theme. Zero runtime internet calls.
+Fireline shows what is probably burning, how sure it is, where fire is likely to go in the next 30 and 60
+minutes, and where to send six crews, even when sensors are missing, late or wrong. It runs fully offline.
 
-## Quickstart
+Built for Ooty Hacks 2026, Mission 01 (The Fireline) and the 12th-hour mission (The Blackout).
+
+| Result | Fireline | Comparison |
+|---|---:|---:|
+| Burned area found (IoU, CAL01 steps 54 and 66) | **0.87** | 0.22 with formula physics and no sensors |
+| New fire within 60 min (PR-AUC) | **0.45** | 0.10 by chance |
+| Area lost, 100 simulated fires | **90 ha** | 391 ha sending each crew to the nearest flames |
+| Fires contained within 5 hours | **97%** | 7% |
+
+## Run it
+
+Needs [uv](https://docs.astral.sh/uv/) and Node 20 or later. PyTorch is CPU-only, so no GPU is required.
 
 ```bash
-# 1. Install dependencies (including ML extras for training/evaluation)
 uv sync --extra ml --extra dev
-cd web && npm install && npm run build && cd ..
-
-# 2. Verify environment & train organiser ignition checkpoint if missing
-uv run python fireline.py train ignition_given
-uv run python fireline.py doctor --json
-
-# 3. Start the local app (serves API + built UI on one port)
-uv run python fireline.py start --port 8000
+cd web && npm ci && npm run build && cd ..
+uv run python fireline.py start          # http://127.0.0.1:8000
 ```
 
-Open `http://127.0.0.1:8000/`.
+Trained models and frozen forecasts are in the repository. Extract the organiser zip into `data/01_raw/` for
+live CAL01 replay, dispatch plans and field reports. `uv run python fireline.py doctor` lists anything missing.
+[docs/demo_script.md](docs/demo_script.md) is a three-minute tour.
 
-Offline mode (after initial install):
-```bash
-uv run --offline --no-sync python fireline.py start --port 8000
-```
+## How each judging criterion is met
 
-When hosted statically without the API, `ScorecardTab` falls back to recorded run JSONs in `web/public/demo/` and shows a `RECORDED RUN · API OFFLINE` status pill.
+| Criterion | What we do | Evidence |
+|---|---|---|
+| Data quality and preprocessing | Unit conversion, duplicates, -999 and impossible values, late packets, per-source flags, drift | Data tab, `reports/data_quality.json`, `blackout/packets.py` |
+| Predictive model performance | Learned spread kernel, particle filter, ablation against five baselines | `reports/blackout_cal01_eval.json` |
+| Simulation accuracy and consistency | Spread law fitted to organiser transitions; tests for wind, slope, moisture and determinism | `simulation/engine.py`, `tests/test_physics_sanity.py` |
+| Allocation and coordination | Hungarian assignment, A* routes, capacity and cooldown, reasons for each order | `services/dispatch.py`, `optimisation/strategies.py` |
+| Burned area and containment time | 100 paired seeds with confidence intervals | `reports/benchmark_organiser.json` |
+| Resource use and travel | Drops and kilometres for every strategy | Same file |
+| Adaptability | 120° wind shift and wrong-model stress tests | Same file, `conditions` |
+| Functional implementation | One service layer behind the CLI, API and interface | `fireline.py`, `src/fireline/api/`, `web/` |
 
-## Saved Evaluation Summary (Organiser Data First)
+Blackout objectives: reconstruction and 30/60-minute forecasts for every blind checkpoint are in
+`reports/blind/` as CSV and NPZ, one row per cell. Every read passes through `visible_packets(checkpoint)`, so
+a packet is used only once it has arrived.
 
-### 1. Blackout Hidden-State Reconstruction (`reports/blackout_cal01_eval.json`)
-`CAL01` checkpoints `54, 66` (**treated as development data**), `5` seeds (`42, 1, 2, 3, 4`), `n_members = 64`, `prob_floor = 0.01`, `neg_weight = 0.25`, `configs/cal01_fit.yaml` — **after fixing the flipped North/South wind sign (`+row = North`) and tie-safe `_pr_auc_numpy`**:
+## Results
 
-| Variant | `active_now` Brier | `active_now` PR-AUC | `affected_now` IoU | `affected_now` Brier | `new_30` PR-AUC | `new_60` PR-AUC |
+### Hidden fire state and forecast
+
+CAL01 steps 54 and 66, 5 seeds, 256 simulated fires each. Each row adds one idea.
+
+| Variant | Affected IoU | Affected Brier | Active PR-AUC | New +30 PR-AUC | New +60 PR-AUC |
+|---|---:|---:|---:|---:|---:|
+| Constant guess | 0.000 | 0.440 | 0.098 | 0.057 | 0.101 |
+| A1 Formula physics, no sensors | 0.221 | 0.376 | 0.144 | 0.071 | 0.117 |
+| A2 Learned kernel, no sensors | 0.765 | 0.101 | 0.291 | 0.185 | 0.319 |
+| A3 + sensors, equal trust | 0.857 | 0.067 | 0.363 | 0.212 | 0.391 |
+| A4 + learned source trust | 0.867 | 0.062 | 0.393 | 0.232 | 0.429 |
+| **A5 + localised weights** | **0.871** | **0.059** | **0.432** | **0.245** | **0.448** |
+
+The biggest gain comes from replacing a hand-written spread formula with a law learned from the organisers'
+`historical_transitions.csv`. Settings were chosen on steps 18, 30 and 42 only. Steps 54 and 66 were not used for
+fitting, but we did look at them during development, so read them as development results.
+
+### Dispatch
+
+100 paired fires on organiser terrain, weather and crews U1–U6. Crews start 40 minutes late and must drive.
+Area lost includes cells that burned and were then put out. Uncontained fires count as 300 minutes.
+
+| Strategy | Area lost, ha (95% CI) | Contained | Time, min | Drops | Travel, km | Fires worse than B2 |
 |---|---:|---:|---:|---:|---:|---:|
-| `constant_guess` (true base rate) | `0.09040` | `0.09790` | `0.00000` | `0.44015` | `0.05715` | `0.10145` |
-| `A2` (physics-only) | `0.09159` | `0.13809` | `0.22802` | `0.36828` | `0.06815` | `0.11771` |
-| `A3` (equal trust) | `0.08346` | `0.29680` | **`0.71298`** | **`0.13945`** | `0.18074` | `0.33253` |
-| **`A4` (learned source trust)** | **`0.07977`** | **`0.33132`** | `0.70346` | `0.14594` | **`0.20846`** | **`0.36870`** |
+| B0 no action | 549 (531–569) | 0% | 300 | 0 | 0.0 | 100 |
+| B2 nearest crew | 391 (361–418) | 7% | 293 | 76 | 31.8 | — |
+| O1 risk-weighted | 277 (248–308) | 24% | 275 | 68 | 33.3 | 13 |
+| O2 look-ahead | 290 (257–322) | 25% | 277 | 69 | 34.1 | 15 |
+| **O4 spread-cutting** | **90** (83–96) | 97% | 198 | 37 | 30.7 | 0 |
 
-- Both `A3` and `A4` now beat `constant_guess` and `A2` on every metric (**3.2×–3.6× chance PR-AUC** on `new_30` and `new_60`).
-- Old blind outputs are archived in `archive/blind_v1/` and `archive/blind_v2/`. Current frozen blind forecasts (`v3_wind_fix`, `A4`, `n=96`, `seed=42`, `+row = North`) are saved in `reports/blind/BLIND01/` and `reports/blind/BLIND02/`.
+O4 sends crews to the burning cells that would light the most new fire before burning out. It was designed on
+seeds 5000–5059 and measured on seeds 2000–2099.
 
-### 2. Organiser Dispatch Benchmark (`reports/benchmark_organiser.json`)
-`100` paired seeds (`base_seed = 2000`, `max_steps = 30`), organiser `resources.csv` (`U1`–`U6`), cleaned `terrain.csv` & `weather.csv`, **`detection_delay_steps = 4` (40 min)**, and **physical multi-step travel time** from each unit's `start_cell` (`is_synthetic_ignition: true`):
+| Stress test | B2 | O1 | O4 |
+|---|---:|---:|---:|
+| Wind turns 120° after crews commit | 360 ha | 284 ha | **93 ha** |
+| Crews plan with the wrong fire model | 391 ha | 277 ha | **103 ha** |
 
-| Strategy | Mean Burned (ha) | 95% CI | Contained | Drops | Travel (km) | vs `B0` | Paired `diff vs B2` | Wilcoxon `p` |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `B0` (no action) | `281.34` | `270.5–291.5` | `0%` | `0.0` | `0.00` | `0%` | `+184.83 ha` | `< 1e-6` |
-| `B2` (greedy nearest) | `96.51` | `82.8–109.6` | `27%` | `64.45` | `32.09` | `-65.70%` | — | — |
-| **`O1` (risk-weighted)** | **`47.51`** | **`38.3–57.5`** | **`76%`** | **`41.46`** | **`29.02`** | **`-83.11%`** | **`-49.00 ha` (`[-61.5, -36.8]`)** | **`< 1e-6`** |
+Crews available (O4): 1 → 453 ha, 2 → 373 ha, 3 → 281 ha, 4 → 146 ha, 5 → 113 ha, 6 → 90 ha.
 
-### 3. Organiser Ignition Model (`reports/ignition_given_metrics.json`)
-Dataset: `data/01_raw/core_reference/historical_transitions.csv` (`is_synthetic_holdout: false`, scenario-grouped test `102..119`, `1,759` rows):
+**Where O4 does not help:** in our older synthetic test world, with random terrain, a smaller mixed fleet and the
+formula fire model, O4 lost more area than B2 in 5 of 6 conditions (`reports/robustness_results.json`).
+In this benchmark crews also see the true fire, not the Blackout estimate.
 
-| Model | Threshold Rule | Accuracy | F1 | AUROC | PR-AUC | Brier | ECE |
-|---|---|---:|---:|---:|---:|---:|---:|
-| **Logistic Regression** | Default `0.50` (saved) | **`84.48%`** | `0.4551` | **`0.8184`** | **`0.5358`** | **`0.11302`** | **`0.02262`** |
-| HistGradientBoosting | Default `0.50` (saved) | `83.29%` | `0.4302` | `0.8095` | `0.5043` | `0.11753` | `0.02733` |
-| PyTorch `IgnitionMLP` | Old: max val **acc** (`0.60`) | `84.03%` | `0.3163` | `0.8155` | `0.5248` | `0.11370` | `0.02280` |
-| PyTorch `IgnitionMLP` | New: max val **F1** (`0.24`) | `78.68%` | **`0.5186`** | `0.8155` | `0.5248` | `0.11370` | `0.02280` |
+### Next-step ignition on organiser data
 
-- **Honest comparison:** On these 5 tabular features, **Logistic Regression wins every threshold-free metric** (`AUROC`, `PR-AUC`, `Brier`, `ECE`). Switching `IgnitionMLP`'s threshold from max-accuracy (`0.60`) to max-F1 on validation (`0.24`) raises test F1 from `0.3163` to `0.5186` (`+0.202`).
-- **Disclosure:** Test scenarios `102..119` were previously inspected before changing the threshold selection rule from validation accuracy to validation F1. `scripts/train_ignition_given.py` now tunes F1 thresholds strictly on validation (`84..101`) for all three models.
+1,759 rows from scenarios never seen in training.
 
-### 4. Fleet Size Pareto Curve (`reports/pareto_results.json`)
-`20` paired seeds (`O1`, `max_steps = 36`, `is_synthetic: true`): `n=1: 703.1 ha`, `n=2: 637.0 ha`, `n=3: 537.15 ha`, `n=4: 537.15 ha` (`O1` does not dispatch dozer `D1`).
+| Model | F1 | AUROC | PR-AUC | Brier |
+|---|---:|---:|---:|---:|
+| logistic regression | 0.522 | 0.818 | 0.536 | 0.1130 |
+| hist gradient boosting | 0.490 | 0.809 | 0.504 | 0.1175 |
+| pytorch ignition mlp | 0.519 | 0.816 | 0.525 | 0.1137 |
 
-## Appendix: External & Synthetic Benchmarks
+Plain logistic regression is best on every column, which is why the spread kernel is logistic too.
 
-| Dataset / Task | Type | Holdout | Model | Key Metric |
-|---|---|---|---|---|
-| **Algerian Forest Fires** | External real (`243` rows) | 5-fold stratified CV | `IgnitionMLP` | `95.47%` acc, `0.9936` AUROC, `0.04206` Brier |
-| **UCI Forest Covertype** | External real (`50k` sample, 7 classes) | `40k / 10k` split | `FuelCoverMLP` | `81.45%` acc |
-| **Synthetic Ignition** | Synthetic (`is_synthetic: true`) | `3,750` test rows | `IgnitionMLP` | `88.51%` acc, `0.9499` AUROC |
-| **Synthetic Spread +6h** | Synthetic (`is_synthetic: true`) | `72` test episodes | `ResidualSpreadUNet` | `96.39%` acc, `0.8620` IoU |
-| **Adaption Report Reader** | Synthetic (`1,200` rows) | AutoScientist run `03a52922-...` | `Qwen/Qwen3.5-2B` | `win_rate: 99.62%` |
+### Synthetic and external results
 
-## Tests & CI
+The spread U-Net (synthetic data) matches but does not beat its physics input at +6 h (IoU 0.864 against
+0.864). External results on Algerian fires and UCI Covertype are in
+`reports/external_model_metrics.json`. The optional Adaption report reader scored a 99.62% win rate on synthetic
+messages; the app uses the offline rules parser instead.
+
+## Reproduce every number
 
 ```bash
-uv run ruff check src tests
-uv run pytest
-cd web && npx tsc --noEmit && npm run build
+uv run python scripts/train_ignition_given.py       # ignition table
+uv run python scripts/calibrate_cal01.py            # learn the kernel, tune on steps 18, 30, 42
+uv run python fireline.py evaluate --run            # ablation table
+uv run python fireline.py blackout --scenario BLIND01
+uv run python fireline.py blackout --scenario BLIND02
+uv run python scripts/benchmark_organiser.py        # dispatch, stress tests and fleet curve
+uv run python fireline.py data-report               # data quality and drift
+uv run python scripts/export_demo.py                # recorded copy for static hosting
+uv run ruff check src tests && uv run pytest
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs `ruff`, `pytest`, a `git status --porcelain` cleanliness check (ensuring tests never overwrite tracked files), and the frontend `tsc --noEmit` + `vite build` job.
+Seeds are fixed. Each blind run has a manifest with its config hash, seed, settings and packet counts.
 
-## Repository Layout Notes
-- `web/src/App.tsx` was split into focused components under `web/src/components/` (`LivePredictTab.tsx`, `SimulateTab.tsx`, `ScorecardTab.tsx`, `WhatIfTab.tsx`, `DataTab.tsx`, `gridCanvas.ts`).
-- Pre-audit blind forecasts were moved from `reports/blind_v1/` to `archive/blind_v1/`.
-- Empty duplicate `data/raw/` and `data/interim/` directories were removed.
+## Read more
 
-## Known Limitations
-- `CAL01` is a single labelled Blackout scenario and checkpoints `54, 66` are now development data.
-- `BLIND01` and `BLIND02` have no ground-truth labels; current files in `reports/blind/` use `v3_wind_fix` (`+row = North`, `A4`, `n=96`).
-- `scripts/train_ignition_given.py` requires the optional `ml` extra (`scikit-learn`).
-- Decision support only — not validated for live life-safety use.
+[Methods](docs/methods.md) · [Limitations](docs/limitations.md) · [User guide](docs/user_guide.md) ·
+[Architecture and API](PROJECT_DOCUMENTATION.md)
+
+Decision support only. Not validated for life-safety use.

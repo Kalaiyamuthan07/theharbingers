@@ -38,98 +38,98 @@
     "horizons": {
       "1h": {
         "persistence": {
-          "iou": 0.1005,
-          "dice_f1": 0.1827,
-          "brier": 0.00874,
-          "ece": 0.00874,
-          "accuracy": 0.9913,
+          "iou": 0.0971,
+          "dice_f1": 0.177,
+          "brier": 0.00908,
+          "ece": 0.00908,
+          "accuracy": 0.9909,
           "precision": 1.0,
-          "recall": 0.1005,
-          "f1": 0.1827
+          "recall": 0.0971,
+          "f1": 0.177
         },
         "physics_only_mc": {
-          "iou": 0.6505,
-          "dice_f1": 0.7883,
-          "brier": 0.00298,
-          "ece": 0.00115,
-          "accuracy": 0.9958,
-          "precision": 0.7657,
-          "recall": 0.8122,
-          "f1": 0.7883
+          "iou": 0.6673,
+          "dice_f1": 0.8005,
+          "brier": 0.00294,
+          "ece": 0.00092,
+          "accuracy": 0.996,
+          "precision": 0.7945,
+          "recall": 0.8065,
+          "f1": 0.8005
         },
         "residual_unet": {
-          "iou": 0.6486,
-          "dice_f1": 0.7868,
-          "brier": 0.00321,
-          "ece": 0.00212,
-          "accuracy": 0.9956,
-          "precision": 0.7375,
-          "recall": 0.8433,
-          "f1": 0.7868
+          "iou": 0.6659,
+          "dice_f1": 0.7995,
+          "brier": 0.00297,
+          "ece": 0.0012,
+          "accuracy": 0.996,
+          "precision": 0.8049,
+          "recall": 0.7941,
+          "f1": 0.7995
         }
       },
       "3h": {
         "persistence": {
-          "iou": 0.0145,
-          "dice_f1": 0.0286,
-          "brier": 0.06633,
-          "ece": 0.06633,
-          "accuracy": 0.9337,
+          "iou": 0.0141,
+          "dice_f1": 0.0277,
+          "brier": 0.06843,
+          "ece": 0.06843,
+          "accuracy": 0.9316,
           "precision": 1.0,
-          "recall": 0.0145,
-          "f1": 0.0286
+          "recall": 0.0141,
+          "f1": 0.0277
         },
         "physics_only_mc": {
-          "iou": 0.7791,
-          "dice_f1": 0.8758,
-          "brier": 0.01224,
-          "ece": 0.00409,
-          "accuracy": 0.9829,
-          "precision": 0.8587,
-          "recall": 0.8936,
-          "f1": 0.8758
+          "iou": 0.7876,
+          "dice_f1": 0.8812,
+          "brier": 0.01211,
+          "ece": 0.00351,
+          "accuracy": 0.9833,
+          "precision": 0.8697,
+          "recall": 0.893,
+          "f1": 0.8812
         },
         "residual_unet": {
-          "iou": 0.7782,
-          "dice_f1": 0.8753,
-          "brier": 0.01239,
-          "ece": 0.00518,
-          "accuracy": 0.9828,
-          "precision": 0.8567,
-          "recall": 0.8947,
-          "f1": 0.8753
+          "iou": 0.7876,
+          "dice_f1": 0.8812,
+          "brier": 0.01221,
+          "ece": 0.00451,
+          "accuracy": 0.9833,
+          "precision": 0.8693,
+          "recall": 0.8934,
+          "f1": 0.8812
         }
       },
       "6h": {
         "persistence": {
-          "iou": 0.004,
-          "dice_f1": 0.008,
-          "brier": 0.24081,
-          "ece": 0.24081,
-          "accuracy": 0.7592,
+          "iou": 0.0041,
+          "dice_f1": 0.0081,
+          "brier": 0.23917,
+          "ece": 0.23917,
+          "accuracy": 0.7608,
           "precision": 1.0,
-          "recall": 0.004,
-          "f1": 0.008
+          "recall": 0.0041,
+          "f1": 0.0081
         },
         "physics_only_mc": {
-          "iou": 0.862,
-          "dice_f1": 0.9259,
-          "brier": 0.02619,
-          "ece": 0.00744,
-          "accuracy": 0.9639,
-          "precision": 0.9199,
-          "recall": 0.932,
-          "f1": 0.9259
+          "iou": 0.8642,
+          "dice_f1": 0.9271,
+          "brier": 0.02558,
+          "ece": 0.00726,
+          "accuracy": 0.9647,
+          "precision": 0.918,
+          "recall": 0.9364,
+          "f1": 0.9271
         },
         "residual_unet": {
-          "iou": 0.862,
-          "dice_f1": 0.9259,
-          "brier": 0.0262,
-          "ece": 0.00763,
-          "accuracy": 0.9639,
-          "precision": 0.9198,
-          "recall": 0.932,
-          "f1": 0.9259
+          "iou": 0.8642,
+          "dice_f1": 0.9272,
+          "brier": 0.02569,
+          "ece": 0.00835,
+          "accuracy": 0.9647,
+          "precision": 0.918,
+          "recall": 0.9366,
+          "f1": 0.9272
         }
       }
     }

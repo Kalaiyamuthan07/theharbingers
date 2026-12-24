@@ -121,8 +121,8 @@ def test_isolated_false_positive_does_not_ignite_far_cell() -> None:
     assert float(fc.p_affected_now[far_r, far_c]) == 0.0
 
 
-def test_task1_cal01_fit_affected_iou_at_least_040() -> None:
-    """Task 1 gate: affected IoU on CAL01 fit cutoffs (18, 30, 42) must be >= 0.40."""
+def test_cal01_fit_affected_iou_at_least_065() -> None:
+    """Regression gate: affected IoU on CAL01 fit cutoffs (18, 30, 42) must stay >= 0.65."""
     from fireline.blackout.packets import load_calibration_truth
     from fireline.blackout.reliability import default_equal_reliability
 
@@ -150,7 +150,7 @@ def test_task1_cal01_fit_affected_iou_at_least_040() -> None:
         inter = float((pred * y).sum())
         union = float(((pred + y) > 0).sum())
         ious.append(inter / max(union, 1.0))
-    assert float(np.mean(ious)) >= 0.40, f"Expected fit IoU >= 0.40, got {np.mean(ious):.4f}"
+    assert float(np.mean(ious)) >= 0.65, f"Expected fit IoU >= 0.65, got {np.mean(ious):.4f}"
 
 
 def test_probability_floor_preserves_identities_and_bounds() -> None:

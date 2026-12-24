@@ -75,7 +75,7 @@ def test_unknown_scenario_rejected_in_service_api_and_cli() -> None:
 
 @pytest.mark.skipif(not _HAS_BLIND01, reason="Frozen BLIND01 forecast not present")
 def test_plan_uses_organiser_units_and_blackout_probs() -> None:
-    plan = plan_organiser_dispatch("BLIND01", 42, strategy="O1")
+    plan = plan_organiser_dispatch("BLIND01", 42, strategy="O4")
     assert plan["scenario"] == "BLIND01"
     assert plan["n_units"] == 6
     assert len(plan["orders"]) == 6

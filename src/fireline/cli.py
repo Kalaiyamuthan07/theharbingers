@@ -86,7 +86,7 @@ def _write_forecast_csv(path: Path, scenario_id: str, fc: Any) -> None:
 def cmd_doctor(args: argparse.Namespace) -> int:
     checks = {
         "python": sys.version.split()[0],
-        "data/01_raw": (ROOT / "data/01_raw").exists(),
+        "data/01_raw": (ROOT / "data/01_raw/thermal_packets.csv").exists(),
         "configs/cal01_fit.yaml": (ROOT / "configs/cal01_fit.yaml").exists(),
         "reports/ignition_given_mlp.pt": (ROOT / "reports/ignition_given_mlp.pt").exists(),
         "reports/ignition_mlp.pt": (ROOT / "reports/ignition_mlp.pt").exists(),
@@ -164,23 +164,21 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
 
 def cmd_blackout(args: argparse.Namespace) -> int:
-    from fireline.blackout.estimator import run_ensemble_estimator
-    from fireline.blackout.forecast import generate_forecast
-    from fireline.blackout.packets import (
-        load_calibration_truth,
-        load_checkpoints,
-        load_packet_stream,
-        load_scenarios,
-        load_terrain,
+    import hashlib
+
+    from fireline.blackout.packets import load_checkpoints, load_scenarios
+    from fireline.services.blackout import (
+        _stream,
+        compute_forecast,
+        estimator_options,
+        source_reliability,
     )
-    from fireline.blackout.reliability import fit_source_reliability
-    from fireline.simulation.engine import FireSim, load_sim_config
+    from fireline.simulation.engine import load_sim_config
 
     scenario_id = str(args.scenario).upper()
     raw_dir = Path(args.raw_dir)
     sim_cfg_path = Path(args.config)
     out_dir = Path(args.out_dir) / scenario_id
-    out_dir.mkdir(parents=True, exist_ok=True)
 
     scenarios = load_scenarios(raw_dir)
     match = scenarios[scenarios["scenario_id"].str.upper() == scenario_id]
@@ -189,6 +187,7 @@ def cmd_blackout(args: argparse.Namespace) -> int:
         _emit({"ok": False, "error": msg}, args.json, msg)
         return 1
     ignition_cell = str(match.iloc[0]["initial_ignition_cell"])
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     ck_df = load_checkpoints(raw_dir, scenario_id)
     if args.checkpoints:
@@ -196,40 +195,24 @@ def cmd_blackout(args: argparse.Namespace) -> int:
     else:
         cutoffs = [int(x) for x in ck_df["cutoff_step"].tolist()]
 
-    cal_truth = load_calibration_truth(raw_dir, "CAL01")
-    cal_stream = load_packet_stream("CAL01", raw_dir)
-    from fireline.blackout.reliability import default_equal_reliability
-
-    variant = str(getattr(args, "variant", "A4")).upper()
-    if variant == "A4":
-        rel = fit_source_reliability(cal_stream, cal_truth, fit_cutoffs=(18, 30, 42))
-    else:
-        variant = "A3"
-        rel = default_equal_reliability()
-
-    import hashlib
-
-    cfg_sha = hashlib.sha256(sim_cfg_path.read_bytes()).hexdigest()[:16]
-    sim = FireSim(load_sim_config(sim_cfg_path), device="cpu")
-    terr = load_terrain(raw_dir)
-    stream = load_packet_stream(scenario_id, raw_dir)
+    variant = str(args.variant).upper()
+    cfg = load_sim_config(sim_cfg_path)
+    n_members = int(args.n_members or cfg.get("estimator", {}).get("n_members", 128))
+    cfg_sha = hashlib.sha256(sim_cfg_path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
+    rel = source_reliability(variant, raw_dir)
+    stream = _stream(scenario_id, raw_dir)
 
     checkpoint_summaries: dict[str, Any] = {}
     for ck in cutoffs:
-        est = run_ensemble_estimator(
-            sim=sim,
-            stream=stream,
-            terrain=terr,
-            checkpoint=ck,
-            ignition_cell=ignition_cell,
-            n_members=int(args.n_members),
-            source_stats=rel,
-            use_observations=True,
-            neg_weight=0.25,
+        fc = compute_forecast(
+            scenario_id,
+            ck,
+            raw_dir=raw_dir,
+            config_path=sim_cfg_path,
+            n_members=n_members,
             seed=int(args.seed),
             variant=variant,
         )
-        fc = generate_forecast(sim, est, seed=int(args.seed) + 1000, prob_floor=0.01)
         npz_path = out_dir / f"{scenario_id}_step{ck:02d}_forecast.npz"
         csv_path = out_dir / f"{scenario_id}_step{ck:02d}_forecast.csv"
         np.savez_compressed(
@@ -258,7 +241,7 @@ def cmd_blackout(args: argparse.Namespace) -> int:
 
     manifest = {
         "scenario_id": scenario_id,
-        "version": "v3_wind_fix",
+        "version": "v4_learned_kernel",
         "variant": variant,
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git_commit": _git_commit(),
@@ -266,17 +249,17 @@ def cmd_blackout(args: argparse.Namespace) -> int:
         "config_hash": cfg_sha,
         "raw_dir": str(raw_dir.as_posix()),
         "seed": int(args.seed),
-        "n_members": int(args.n_members),
+        "n_members": n_members,
         "prob_floor": 0.01,
-        "neg_weight": 0.25,
+        "estimator_options": estimator_options(cfg, variant),
         "ignition_cell": ignition_cell,
         "cutoffs": cutoffs,
         "source_reliability": {k: v.to_dict() for k, v in rel.items()},
         "duplicates_removed": stream.duplicates_removed,
         "checkpoints": checkpoint_summaries,
         "note": (
-            "Wind-fix frozen v3 run (+row = North, default A4; "
-            "prior runs preserved in archive/blind_v1/ and archive/blind_v2/)."
+            "Frozen v4 run: spread kernel learned from historical_transitions.csv, localised "
+            "member weights (A5). Earlier runs are kept in archive/blind_v1..v3/."
         ),
     }
     manifest_path = out_dir / "manifest.json"
@@ -326,13 +309,17 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 
 def cmd_evaluate(args: argparse.Namespace) -> int:
+    if args.run:
+        from fireline.blackout.evaluate import evaluate_cal01_variants
+
+        evaluate_cal01_variants(workers=args.workers)
     cal_p = ROOT / "reports/blackout_cal01_eval.json"
     ign_p = ROOT / "reports/ignition_given_metrics.json"
-    bench_p = ROOT / "reports/benchmark_100seeds.json"
+    bench_p = ROOT / "reports/benchmark_organiser.json"
     payload = {
         "cal01_eval": json.loads(cal_p.read_text(encoding="utf-8")) if cal_p.exists() else {},
         "ignition_given": json.loads(ign_p.read_text(encoding="utf-8")) if ign_p.exists() else {},
-        "benchmark_100": json.loads(bench_p.read_text(encoding="utf-8"))
+        "benchmark_organiser": json.loads(bench_p.read_text(encoding="utf-8"))
         if bench_p.exists()
         else {},
     }
@@ -365,6 +352,16 @@ def cmd_report(args: argparse.Namespace) -> int:
         "bytes": candidate.stat().st_size,
     }
     _emit(payload, args.json, f"Report ready: {candidate}")
+    return 0
+
+
+def cmd_data_report(args: argparse.Namespace) -> int:
+    from fireline.monitoring.packet_quality import build_packet_quality_report
+
+    payload = build_packet_quality_report(args.raw_dir)
+    out = Path(args.out)
+    out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    _emit(payload, args.json, f"Saved data quality and drift report -> {out}")
     return 0
 
 
@@ -413,8 +410,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_bo.add_argument("--raw-dir", default="data/01_raw")
     p_bo.add_argument("--config", default="configs/cal01_fit.yaml")
     p_bo.add_argument("--out-dir", default="reports/blind")
-    p_bo.add_argument("--n-members", type=int, default=96)
-    p_bo.add_argument("--variant", default="A4", choices=["A3", "A4"])
+    p_bo.add_argument("--n-members", type=int, default=0, help="0 = use config")
+    p_bo.add_argument("--variant", default="A5", choices=["A3", "A4", "A5"])
     p_bo.add_argument("--seed", type=int, default=42)
     p_bo.add_argument("--checkpoints", default="")
     _add_json(p_bo)
@@ -423,12 +420,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_pl = sub.add_parser("plan", help="Print recommended dispatch orders with reasons.")
     p_pl.add_argument("--scenario", default="CAL01")
     p_pl.add_argument("--step", type=int, default=0)
-    p_pl.add_argument("--strategy", default="O1")
+    p_pl.add_argument("--strategy", default="O4")
     p_pl.add_argument("--seed", type=int, default=42)
     _add_json(p_pl)
     p_pl.set_defaults(func=cmd_plan)
 
-    p_ev = sub.add_parser("evaluate", help="Show saved ablation and benchmark metrics.")
+    p_ev = sub.add_parser("evaluate", help="Show, or with --run recompute, ablation metrics.")
+    p_ev.add_argument("--run", action="store_true", help="Recompute the CAL01 ablation first.")
+    p_ev.add_argument("--workers", type=int, default=6)
     _add_json(p_ev)
     p_ev.set_defaults(func=cmd_evaluate)
 
@@ -441,6 +440,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_rp.add_argument("run")
     _add_json(p_rp)
     p_rp.set_defaults(func=cmd_report)
+
+    p_dr = sub.add_parser("data-report", help="Report packet defects and drift per scenario.")
+    p_dr.add_argument("--raw-dir", default="data/01_raw")
+    p_dr.add_argument("--out", default="reports/data_quality.json")
+    _add_json(p_dr)
+    p_dr.set_defaults(func=cmd_data_report)
 
     p_pr = sub.add_parser("parse-report", help="Parse a free-text radio message (rules parser).")
     p_pr.add_argument("text")

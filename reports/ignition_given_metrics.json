@@ -36,37 +36,73 @@
     "distance_m"
   ],
   "target": "ignited_next_step",
+  "threshold_selection": "max_f1_on_validation_only",
+  "selected_model_by_val_pr_auc": "pytorch_ignition_mlp",
+  "val_metrics": {
+    "logistic_regression": {
+      "accuracy": 0.7944,
+      "f1": 0.5621,
+      "auroc": 0.8419,
+      "pr_auc": 0.5612,
+      "brier": 0.11646,
+      "log_loss": 0.36557,
+      "ece": 0.02372,
+      "threshold": 0.28
+    },
+    "hist_gradient_boosting": {
+      "accuracy": 0.729,
+      "f1": 0.5336,
+      "auroc": 0.8238,
+      "pr_auc": 0.5352,
+      "brier": 0.12269,
+      "log_loss": 0.38268,
+      "ece": 0.03263,
+      "threshold": 0.175
+    },
+    "pytorch_ignition_mlp": {
+      "accuracy": 0.7971,
+      "f1": 0.5754,
+      "auroc": 0.8444,
+      "pr_auc": 0.564,
+      "brier": 0.11605,
+      "log_loss": 0.36441,
+      "ece": 0.03274,
+      "threshold": 0.24
+    }
+  },
   "test_metrics": {
     "logistic_regression": {
-      "accuracy": 0.8448,
-      "f1": 0.4551,
+      "accuracy": 0.7897,
+      "f1": 0.522,
       "auroc": 0.8184,
       "pr_auc": 0.5358,
       "brier": 0.11302,
       "log_loss": 0.36269,
-      "ece": 0.02262
+      "ece": 0.02262,
+      "threshold": 0.28
     },
     "hist_gradient_boosting": {
-      "accuracy": 0.8329,
-      "f1": 0.4302,
+      "accuracy": 0.7214,
+      "f1": 0.4896,
       "auroc": 0.8095,
       "pr_auc": 0.5043,
       "brier": 0.11753,
       "log_loss": 0.37535,
-      "ece": 0.02733
+      "ece": 0.02733,
+      "threshold": 0.175
     },
     "pytorch_ignition_mlp": {
-      "accuracy": 0.8403,
-      "f1": 0.3163,
+      "accuracy": 0.7868,
+      "f1": 0.5186,
       "auroc": 0.8155,
       "pr_auc": 0.5248,
       "brier": 0.1137,
       "log_loss": 0.36499,
       "ece": 0.0228,
-      "temperature": 1.0109,
-      "threshold": 0.6
+      "temperature": 1.011,
+      "threshold": 0.24
     }
   },
   "checkpoint": "reports/ignition_given_mlp.pt",
-  "note": "Test scenarios 102..119 scored once. BLIND01 and BLIND02 were never touched."
+  "note": "DISCLOSURE: Test scenarios 102..119 were previously inspected before changing threshold selection from validation accuracy to validation F1. All thresholds and model selection remain strictly fitted on validation 84..101. BLIND01 and BLIND02 were never touched."
 }

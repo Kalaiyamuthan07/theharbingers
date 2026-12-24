@@ -41,6 +41,7 @@ def test_mission_run_rejects_paths_outside_data_dir() -> None:
 def test_docker_compose_does_not_combine_ports_with_network_mode_none() -> None:
     cfg = yaml.safe_load(Path("docker-compose.yml").read_text(encoding="utf-8"))
     api = cfg["services"]["api"]
-    if "ports" in api:
-        assert api.get("network_mode") != "none"
-    assert cfg["networks"]["fireline_offline"]["internal"] is True
+    # Docker cannot publish ports from an isolated network, so the app would be unreachable.
+    assert api["ports"] == ["127.0.0.1:8000:8000"]
+    assert api.get("network_mode") != "none"
+    assert not any((n or {}).get("internal") for n in cfg.get("networks", {}).values())

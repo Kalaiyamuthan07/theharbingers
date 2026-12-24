@@ -1,0 +1,9 @@
+.git
+.venv
+**/node_modules
+web/dist
+archive
+mlruns
+data/processed
+data/external
+**/__pycache__
