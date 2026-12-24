@@ -127,3 +127,15 @@ def test_rules_parser_negation_rowcol_multicell_and_unknown() -> None:
     assert r_unk.state == "unknown"
     assert "state" in r_unk.missing_fields
     assert r_unk.needs_confirmation is True
+
+
+def test_package_imports_from_repo_root_despite_launcher_name() -> None:
+    """Regression: fireline.py used to shadow the package for uvicorn and python -m."""
+    res = subprocess.run(
+        [sys.executable, "-c", "import fireline.api.app as a; print(a.app.title)"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert "Fireline API" in res.stdout

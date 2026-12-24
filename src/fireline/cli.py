@@ -86,7 +86,7 @@ def _write_forecast_csv(path: Path, scenario_id: str, fc: Any) -> None:
 def cmd_doctor(args: argparse.Namespace) -> int:
     checks = {
         "python": sys.version.split()[0],
-        "data/01_raw": (ROOT / "data/01_raw").exists(),
+        "data/01_raw": (ROOT / "data/01_raw/thermal_packets.csv").exists(),
         "configs/cal01_fit.yaml": (ROOT / "configs/cal01_fit.yaml").exists(),
         "reports/ignition_given_mlp.pt": (ROOT / "reports/ignition_given_mlp.pt").exists(),
         "reports/ignition_mlp.pt": (ROOT / "reports/ignition_mlp.pt").exists(),
