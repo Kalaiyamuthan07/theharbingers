@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -104,3 +105,14 @@ def test_plan_uses_organiser_units_and_blackout_probs() -> None:
     )
     assert cli_res.returncode == 0, cli_res.stderr
     assert json.loads(cli_res.stdout)["orders"] == plan["orders"]
+
+
+@pytest.mark.skipif(not _HAS_BLIND01, reason="Frozen BLIND01 forecast not present")
+def test_repeat_plans_come_from_memory_and_cannot_be_corrupted() -> None:
+    first = plan_organiser_dispatch("BLIND01", 42)
+    expected = first["orders"][0]["target_cell"]
+    first["orders"][0]["target_cell"] = "changed by a caller"
+    start = time.perf_counter()
+    again = plan_organiser_dispatch("BLIND01", 42)
+    assert time.perf_counter() - start < 0.2
+    assert again["orders"][0]["target_cell"] == expected

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import math
+from copy import deepcopy
 from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -170,6 +172,27 @@ def plan_organiser_dispatch(
     raw_dir: Path = DEFAULT_RAW_DIR,
     blind_dir: Path = DEFAULT_BLIND_DIR,
     reports: tuple[FieldReport, ...] = (),
+) -> dict[str, Any]:
+    """Dispatch orders for ``U1``..``U6``; repeat requests are answered from memory.
+
+    A new field report or a regenerated forecast file changes the cache key, so the plan is redone.
+    """
+    sid = str(scenario_id).strip().upper()
+    saved = Path(blind_dir) / sid / f"{sid}_step{checkpoint}_forecast.npz"
+    version = saved.stat().st_mtime_ns if saved.exists() else 0
+    plan = _plan(sid, checkpoint, strategy, Path(raw_dir), Path(blind_dir), reports, version)
+    return deepcopy(plan)
+
+
+@lru_cache(maxsize=128)
+def _plan(
+    scenario_id: str,
+    checkpoint: int,
+    strategy: str,
+    raw_dir: Path,
+    blind_dir: Path,
+    reports: tuple[FieldReport, ...],
+    forecast_version: int,
 ) -> dict[str, Any]:
     """Generate dispatch orders for organiser fleet ``U1``..``U6``.
 

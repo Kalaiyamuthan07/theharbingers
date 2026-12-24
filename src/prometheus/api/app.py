@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -33,7 +36,7 @@ from prometheus.scenarios.adapter import (
 from prometheus.scenarios.importer import import_scenario_pipeline
 from prometheus.scenarios.library import list_scenarios
 from prometheus.services import blackout as _blackout_service  # noqa: F401
-from prometheus.services import dispatch as _dispatch_service  # noqa: F401
+from prometheus.services import dispatch as _dispatch_service
 from prometheus.simulation.engine import BURNED, BURNING, FireSim, load_sim_config
 
 # The service modules above are imported at startup on purpose: the page asks for a forecast and a
@@ -58,7 +61,25 @@ ALLOWED_ORIGINS = (
     [o.strip() for o in _env_origins.split(",") if o.strip()] if _env_origins else _DEFAULT_ORIGINS
 )
 
-app = FastAPI(title="Prometheus API", version="1.0.0")
+
+def _prepare_plans() -> None:
+    """Work out every scenario's plan in advance so the map never waits for one."""
+    for sid in ("BLIND02", "BLIND01", "CAL01"):
+        for step in (18, 30, 42, 54, 66):
+            try:
+                _dispatch_service.plan_organiser_dispatch(sid, step)
+            except (FileNotFoundError, ValueError):
+                return  # organiser data is absent; the interface explains how to add it
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if os.getenv("PROMETHEUS_PREPARE", "1") == "1":
+        threading.Thread(target=_prepare_plans, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Prometheus API", version="1.0.0", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -656,9 +677,11 @@ def blackout_forecast(
         )
         obs = z["observed_count"]
     elif sid == "CAL01" or (reports and npz_p.exists()):
+        from prometheus.blackout.packets import DEFAULT_RAW_DIR
         from prometheus.services.blackout import compute_forecast
 
-        fc = compute_forecast(sid, checkpoint, reports=reports)
+        # Same arguments as the planner uses, so both share one cached forecast.
+        fc = compute_forecast(sid, checkpoint, raw_dir=DEFAULT_RAW_DIR, reports=reports)
         p_act, p_aff = fc.p_active_now, fc.p_affected_now
         p_n30, p_n60 = fc.p_new_30, fc.p_new_60
         p_a30, p_a60 = fc.p_affected_30, fc.p_affected_60
