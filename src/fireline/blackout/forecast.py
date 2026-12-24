@@ -80,6 +80,8 @@ def generate_forecast(
 ) -> ForecastOutput:
     """Propagate the exact same weighted members forward +30m (3 steps) and +60m (6 steps)."""
     w = estimate.weights.view(-1, 1, 1)
+    if estimate.cell_weights is not None:
+        w = estimate.cell_weights
     cur = estimate.batch
 
     def _weighted_probs(state: torch.Tensor) -> tuple[np.ndarray, np.ndarray]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
@@ -163,23 +164,35 @@ def run_episode(
 
 
 def run_robustness_suite(
-    strategies: tuple[str, ...] = ("B0", "B2", "O1", "O2", "O3"),
+    strategies: tuple[str, ...] = ("B0", "B2", "O1", "O2", "O3", "O4"),
     perturbations: tuple[str, ...] = PERTURBATIONS,
     n_seeds: int = 8,
     base_seed: int = 2000,
     max_steps: int = 36,
     out_dir: str | Path = "reports",
+    workers: int = 1,
 ) -> dict[str, Any]:
     """Run paired strategies across all perturbations and save JSON + CSV reports."""
     rows: list[dict[str, Any]] = []
     summary: dict[str, dict[str, Any]] = {}
 
+    jobs = [
+        (sid, pert, base_seed + i, max_steps)
+        for pert in perturbations
+        for sid in strategies
+        for i in range(n_seeds)
+    ]
+    if workers > 1:
+        with get_context("spawn").Pool(workers) as pool:
+            results = pool.starmap(run_episode, jobs, chunksize=4)
+    else:
+        results = [run_episode(*job) for job in jobs]
+    episodes = iter(results)
+
     for pert in perturbations:
         summary[pert] = {}
         for sid in strategies:
-            ep_results = [
-                run_episode(sid, pert, base_seed + i, max_steps=max_steps) for i in range(n_seeds)
-            ]
+            ep_results = [next(episodes) for _ in range(n_seeds)]
             rows.extend(ep_results)
             b_arr = np.array([r["burned_area_ha"] for r in ep_results], dtype=np.float64)
             c_arr = np.array([r["containment_step"] for r in ep_results], dtype=np.float64)
@@ -204,7 +217,7 @@ def run_robustness_suite(
     out_p.mkdir(parents=True, exist_ok=True)
     json_path = out_p / "robustness_results.json"
     csv_path = out_p / "robustness_results.csv"
-    payload = {"n_seeds": n_seeds, "max_steps": max_steps, "summary": summary}
+    payload = {"is_synthetic": True, "n_seeds": n_seeds, "max_steps": max_steps, "summary": summary}
     json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
     with open(csv_path, "w", newline="", encoding="utf-8") as f:

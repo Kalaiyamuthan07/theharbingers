@@ -33,6 +33,15 @@ geo = [
     "netCDF4>=1.6",
 ]
 
+# CPU wheels: every model here runs on CPU and the CUDA build adds about 3 GB to the install.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

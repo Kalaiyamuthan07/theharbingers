@@ -1,27 +1,26 @@
-# Fireline — 3-Minute Demo Script (Ooty Hacks 2026)
+# Three-minute demo script
 
-## Pre-demo check (offline)
+Turn Wi-Fi off first. Then run `uv run python fireline.py start` and open `http://127.0.0.1:8000`.
 
-1. Confirm Wi-Fi / internet is off (shows the offline guarantee honestly).
-2. Start backend: `uv run uvicorn fireline.api.app:app --port 8000`
-3. Open `http://localhost:8000` (built UI) or `http://localhost:5173` (Vite dev).
-4. Point out the green **`OFFLINE OK`** badge in the top-right corner.
+| Time | Show | Say |
+|---|---|---|
+| 0:00 | Situation tab, BLIND02, step 18 | "Sensors are failing. Hatched cells have never been observed. Everything here comes only from packets that had arrived by this step." |
+| 0:25 | Press **Play timeline** and stop at step 30 | "The wind just swung from about 80 to 320 degrees. The forecast and all the crew orders follow the scenario's own wind packets." |
+| 0:55 | **Uncertainty** layer | "This is where we are least sure. Dashed boxes are where one more drone pass would help most." |
+| 1:15 | Type `Ranger confirms flames at C1449, 90%`, parse, confirm | "A person approves every radio report. Once confirmed, the map recalculates." |
+| 1:45 | Switch to CAL01, step 54 | "On the scenario with known truth you can compare our estimate with what really burned." |
+| 2:05 | Review tab, Blackout table | "Each row adds one idea. The biggest gain came from learning the spread law from the organisers' own transition data." |
+| 2:30 | Review tab, benchmark, **120° wind shift** | "Same fires, same crews. Compare our dispatch with sending each crew to the nearest flames." |
+| 2:50 | Data tab | "Drift monitoring flags one thing on the blind feeds: wind direction. That is the event in this mission." |
 
-## Walkthrough
+## Questions to expect
 
-1. **Mission Day (0:00–1:00):** Drop `data/mission/rehearsal_organizer_drop.csv`.
-   Show automatic fuzzy schema mapping (`ELEV_FT → elevation [ft]`,
-   `WSPD_KMH → wind_speed [km/h]`, `wind_towards → wind_dir [deg_towards]`,
-   `RH_PCT → humidity [%]`). Click **Confirm & Run Mission**.
-2. **Data Cleaning & Report (1:00–1:45):** Highlight `5 → 4` rows, `1` duplicate
-   removed, `150%` impossible humidity outlier flagged & imputed. Open the
-   printable HTML report (`/reports/mission_report`).
-3. **Ensemble Uncertainty & Adaptive Replan (1:45–2:30):** Trigger `POST /whatif`
-   (or adjust sliders in UI). Show the `+6h` burn probability canvas, P10–P90
-   burned area interval, deterministic `config_hash` + `seed`, wind-shift replan
-   marker, and dozer firebreak coordinates.
-4. **Honest Evaluation & MLflow (2:30–3:00):** Show the paired robustness suite
-   (`reports/robustness_results.json`) and local MLflow UI
-   (`uv run mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db`), calling
-   out `is_synthetic_holdout: true`, persistence vs. physics-only vs.
-   `ResidualSpreadUNet`, and the honest `B2` vs. `O1/O2/O3` trade-off.
+- **How do you know the blind forecasts are right?** We cannot; there are no labels. We froze them before
+  scoring anything and report CAL01 steps 54 and 66 instead.
+- **Did you tune on the evaluation steps?** The kernel was fitted on `historical_transitions.csv` and the
+  filter on steps 18, 30 and 42. Steps 54 and 66 were looked at during development, so we call them
+  development data.
+- **Why not a deep network for spread?** One labelled scenario is too little to train one. On the
+  transition data, plain logistic regression matched or beat boosted trees and our neural network.
+- **When does your dispatch lose?** In our older synthetic world, with fewer crews, it often lost to the nearest-crew rule.
+  In the benchmark crews also see the true fire, so expect smaller gains in practice.

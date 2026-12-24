@@ -1,3 +1,27 @@
+calibration:
+  scenario_id: CAL01
+  kernel_source: core_reference/historical_transitions.csv, scenarios 0..83
+  fit_checkpoints:
+  - 18
+  - 30
+  - 42
+  dev_checkpoints:
+  - 54
+  - 66
+  objective: sum of Brier over active/affected/new_30/new_60 on fit cutoffs only
+  n_candidates: 40
+  metrics_on_fit:
+    hazard_scale: 0.7
+    recovery: true
+    temper: 0.08
+    neg_weight: 0.25
+    objective_sum_brier: 0.11509
+    active_now_brier: 0.02831
+    affected_now_brier: 0.02306
+    new_30_brier: 0.02492
+    new_60_brier: 0.0388
+    affected_iou: 0.78
+    new_60_pr_auc: 0.6364
 cell_states:
   BURNED: 2
   BURNING: 1
@@ -33,6 +57,14 @@ physics:
   suppression_multiplier: 0.15
   wind_coeff: 0.18
   wind_speed_exponent: 1.2
+  transition_kernel:
+    fuel_density: 3.189581
+    moisture: -5.220279
+    slope_deg: 0.044454
+    wind_toward_target_ms: 0.125215
+    distance_m: -0.009331
+    intercept: -1.105606
+    hazard_scale: 0.7
 simulation:
   default_ensemble_size: 1
   default_seed: 42
@@ -42,18 +74,14 @@ terrain:
   elevation_range_m: 700.0
   fractal_octaves: 4
   fractal_persistence: 0.5
-calibration:
-  scenario_id: CAL01
-  fit_checkpoints:
-  - 18
-  - 30
-  - 42
-  dev_checkpoints:
-  - 54
-  - 66
-  objective: active_brier + affected_brier on fit cutoffs only
-  metrics_on_fit:
-    active_brier: 0.0544
-    affected_brier: 0.0929
-    affected_iou: 0.4022
-  note: Re-fitted after Task 1 local-neighborhood recovery fix.
+estimator:
+  n_members: 256
+  recovery: true
+  temper: 0.08
+  neg_weight: 0.25
+  local_radius: 5.0
+  local_temper: 0.6
+  local_window: 3
+  field_report:
+    false_alarm_rate: 0.05
+    miss_rate: 0.05

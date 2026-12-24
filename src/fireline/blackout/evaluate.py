@@ -8,6 +8,7 @@ they have been inspected repeatedly during tuning and audit.
 from __future__ import annotations
 
 import json
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
@@ -115,97 +116,116 @@ def _constant_guess_scores(
     return out
 
 
+# (uses learned kernel, uses observations, source trust, localised weights)
+VARIANT_DEFS: dict[str, dict[str, Any]] = {
+    "A1": {"kernel": False, "obs": False, "trust": "equal", "label": "Formula physics, no sensors"},
+    "A2": {"kernel": True, "obs": False, "trust": "equal", "label": "Learned kernel, no sensors"},
+    "A3": {"kernel": True, "obs": True, "trust": "equal", "label": "+ sensors, equal trust"},
+    "A4": {"kernel": True, "obs": True, "trust": "learned", "label": "+ learned source trust"},
+    "A5": {"kernel": True, "obs": True, "trust": "learned", "label": "+ localised weights"},
+}
+_FIELDS = ("active_now", "affected_now", "new_30", "new_60")
+_METRICS = ("brier", "log_loss", "pr_auc", "iou")
+
+
+def _score_job(job: tuple[str, int, int, str, str, int, tuple[int, ...]]) -> dict[str, Any]:
+    """Score one (variant, checkpoint, seed); module level so worker processes can run it."""
+    import torch
+
+    from fireline.services.blackout import estimator_options
+
+    vid, ck, seed, raw_dir, cfg_path, n_members, fit_cutoffs = job
+    torch.set_num_threads(1)
+    spec = VARIANT_DEFS[vid]
+    cfg = load_sim_config(cfg_path)
+    if not spec["kernel"]:
+        cfg["physics"].pop("transition_kernel", None)
+    truth = load_calibration_truth(raw_dir, "CAL01")
+    stream = load_packet_stream("CAL01", raw_dir)
+    rel = (
+        fit_source_reliability(stream, truth, fit_cutoffs=fit_cutoffs)
+        if spec["trust"] == "learned"
+        else default_equal_reliability()
+    )
+    sim = FireSim(cfg, device="cpu")
+    est = run_ensemble_estimator(
+        sim=sim,
+        stream=stream,
+        terrain=load_terrain(raw_dir),
+        checkpoint=ck,
+        n_members=n_members,
+        source_stats=rel,
+        use_observations=spec["obs"],
+        seed=seed,
+        variant=vid,
+        **estimator_options(cfg, vid),
+    )
+    fc = generate_forecast(sim, est, seed=seed + 1000)
+    return {"variant": vid, "checkpoint": ck, "seed": seed, "scores": score_forecast(fc, truth[ck])}
+
+
 def evaluate_cal01_variants(
     raw_dir: str | Path = DEFAULT_RAW_DIR,
     sim_cfg_path: str | Path = "configs/cal01_fit.yaml",
     fit_cutoffs: tuple[int, ...] = (18, 30, 42),
     eval_cutoffs: tuple[int, ...] = (54, 66),
-    n_members: int = DEFAULT_N_MEMBERS,
+    n_members: int | None = None,
     seeds: tuple[int, ...] = DEFAULT_SEEDS,
-    prob_floor: float = 0.01,
-    neg_weight: float = 0.25,
     out_path: str | Path = "reports/blackout_cal01_eval.json",
+    workers: int = 6,
 ) -> dict[str, Any]:
-    """Score constant guess, A2 (physics), A3 (equal trust), and A4 (source trust) across seeds."""
-    sim = FireSim(load_sim_config(sim_cfg_path), device="cpu")
-    terr = load_terrain(raw_dir)
+    """Ablation from constant guess to the shipped A5 estimator, on cutoffs not used to fit."""
+    cfg = load_sim_config(sim_cfg_path)
+    members = int(n_members or cfg.get("estimator", {}).get("n_members", DEFAULT_N_MEMBERS))
     truth = load_calibration_truth(raw_dir, "CAL01")
     stream = load_packet_stream("CAL01", raw_dir)
-
     learned_rel = fit_source_reliability(stream, truth, fit_cutoffs=fit_cutoffs)
-    equal_rel = default_equal_reliability()
-    const_scores = _constant_guess_scores(truth, fit_cutoffs, eval_cutoffs)
 
-    variants = {
-        "A2": {"use_observations": False, "source_stats": equal_rel},
-        "A3": {"use_observations": True, "source_stats": equal_rel},
-        "A4": {"use_observations": True, "source_stats": learned_rel},
-    }
+    jobs = [
+        (vid, ck, seed, str(raw_dir), str(sim_cfg_path), members, fit_cutoffs)
+        for ck in sorted(eval_cutoffs, reverse=True)
+        for vid in VARIANT_DEFS
+        for seed in seeds
+    ]
+    if workers > 1:
+        with get_context("spawn").Pool(workers) as pool:
+            rows = pool.map(_score_job, jobs, chunksize=1)
+    else:
+        rows = [_score_job(j) for j in jobs]
 
     results: dict[str, Any] = {}
-    for vid, opts in variants.items():
-        seed_means: list[dict[str, dict[str, float]]] = []
-        for seed in seeds:
-            per_ck = []
-            for ck in eval_cutoffs:
-                est = run_ensemble_estimator(
-                    sim=sim,
-                    stream=stream,
-                    terrain=terr,
-                    checkpoint=ck,
-                    n_members=n_members,
-                    source_stats=opts["source_stats"],
-                    use_observations=opts["use_observations"],
-                    neg_weight=neg_weight,
-                    seed=seed,
-                    variant=vid,
-                )
-                fc = generate_forecast(sim, est, seed=seed + 1000, prob_floor=prob_floor)
-                per_ck.append(score_forecast(fc, truth[ck]))
-            seed_means.append(
-                {
-                    f: {
-                        k: float(np.mean([m[f][k] for m in per_ck]))
-                        for k in ("brier", "log_loss", "pr_auc", "iou")
-                    }
-                    for f in ("active_now", "affected_now", "new_30", "new_60")
-                }
-            )
-
+    for vid, spec in VARIANT_DEFS.items():
+        mine = [r for r in rows if r["variant"] == vid]
         mean_tbl: dict[str, dict[str, float]] = {}
         std_tbl: dict[str, dict[str, float]] = {}
-        for f in ("active_now", "affected_now", "new_30", "new_60"):
-            mean_tbl[f] = {
-                k: round(float(np.mean([sm[f][k] for sm in seed_means])), 5)
-                for k in ("brier", "log_loss", "pr_auc", "iou")
-            }
-            std_tbl[f] = {
-                k: round(float(np.std([sm[f][k] for sm in seed_means])), 5)
-                for k in ("brier", "log_loss", "pr_auc", "iou")
-            }
-        results[vid] = {"mean": mean_tbl, "std": std_tbl}
+        for f in _FIELDS:
+            mean_tbl[f], std_tbl[f] = {}, {}
+            for k in _METRICS:
+                by_seed = [
+                    np.mean([r["scores"][f][k] for r in mine if r["seed"] == s]) for s in seeds
+                ]
+                mean_tbl[f][k] = round(float(np.mean(by_seed)), 5)
+                std_tbl[f][k] = round(float(np.std(by_seed)), 5)
+        results[vid] = {"label": spec["label"], "mean": mean_tbl, "std": std_tbl}
 
     payload = {
         "scenario_id": "CAL01",
         "fit_checkpoints": list(fit_cutoffs),
         "eval_checkpoints": list(eval_cutoffs),
         "seeds": list(seeds),
-        "n_members": n_members,
-        "prob_floor": prob_floor,
-        "neg_weight": neg_weight,
+        "n_members": members,
         "sim_config": str(sim_cfg_path),
+        "shipped_variant": "A5",
         "learned_source_reliability": {k: v.to_dict() for k, v in learned_rel.items()},
-        "constant_guess": const_scores,
+        "constant_guess": _constant_guess_scores(truth, fit_cutoffs, eval_cutoffs),
         "variants": results,
         "note": (
-            "CAL01 is a single labelled scenario. Checkpoints 54 and 66 should be treated as "
-            "development data because they have been inspected repeatedly during tuning and audit."
+            "CAL01 is a single labelled scenario. The kernel is fitted on historical_transitions "
+            "and filter settings on cutoffs 18, 30, 42. Cutoffs 54 and 66 are not used for "
+            "fitting, but they were inspected during development, so treat them as development "
+            "data rather than a pristine test set."
         ),
     }
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     Path(out_path).write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return payload
-
-
-if __name__ == "__main__":
-    print(json.dumps(evaluate_cal01_variants(), indent=2))

@@ -43,6 +43,12 @@ mlruns/*
 !mlruns/.gitkeep
 *.db
 *.pt
+# Small inference checkpoints ship with the repo so a fresh clone works offline
+!reports/ignition_mlp.pt
+!reports/ignition_given_mlp.pt
+!reports/spread_residual_unet.pt
+reports/confirmed_field_reports.jsonl
+configs/missions/last_run.yaml
 *.npy
 
 # Frontend build / deps

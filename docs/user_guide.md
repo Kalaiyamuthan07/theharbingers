@@ -3,9 +3,9 @@
 ## Quick start (offline)
 
 ```bash
-uv sync --extra dev
+uv sync --extra ml --extra dev
 uv run pytest
-uv run uvicorn fireline.api.app:app --port 8000
+uv run python fireline.py start
 ```
 
 Frontend (optional dev server):

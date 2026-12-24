@@ -11,6 +11,10 @@ interface SimResponse {
   drops_used: number;
   travel_distance_m: number;
   config_hash: string;
+  world: string;
+  contained?: boolean;
+  containment_min?: number;
+  wind?: { speed_mps: number; from_deg: number };
 }
 
 function FireChart({
@@ -60,8 +64,8 @@ function FireChart({
 }
 
 export function SimulateTab() {
-  const [strategy, setStrategy] = useState("O3");
-  const [seed, setSeed] = useState(42);
+  const [strategy, setStrategy] = useState("O4");
+  const [seed, setSeed] = useState(2000);
   const [speedMs, setSpeedMs] = useState(160);
   const [data, setData] = useState<SimResponse | null>(null);
   const [t, setT] = useState(0);
@@ -73,7 +77,7 @@ export function SimulateTab() {
     setBusy(true);
     setPlaying(false);
     try {
-      const res = await fetch(`/simulate?strategy=${strategy}&seed=${seed}&max_steps=24`, {
+      const res = await fetch(`/simulate?strategy=${strategy}&seed=${seed}&max_steps=30`, {
         method: "POST",
       });
       if (res.ok) {
@@ -115,7 +119,9 @@ export function SimulateTab() {
         <div>
           <h2 className="page-title">Simulate Containment</h2>
           <p className="page-desc">
-            Step through unit dispatch, suppression drops, and dozer firebreaks on a 64×64 terrain grid.
+            {data?.world === "synthetic"
+              ? "Generated landscape. Add the organiser files to data/01_raw to use the real terrain."
+              : "Generated ignition on organiser terrain, wind and crews U1–U6. Crews start 40 minutes late."}
           </p>
         </div>
         <div className="controls-row">
@@ -125,12 +131,13 @@ export function SimulateTab() {
             <option value="O1">Risk-Weighted (O1)</option>
             <option value="O2">Look-Ahead (O2)</option>
             <option value="O3">Look-Ahead + Firebreaks (O3)</option>
+            <option value="O4">Spread-Cutting (O4)</option>
           </select>
-          <select className="select-input" aria-label="Seed" value={seed} onChange={(e) => setSeed(Number(e.target.value))}>
-            <option value={42}>Seed 42</option>
-            <option value={100}>Seed 100</option>
-            <option value={777}>Seed 777</option>
-            <option value={2026}>Seed 2026</option>
+          <select className="select-input" aria-label="Ignition" value={seed} onChange={(e) => setSeed(Number(e.target.value))}>
+            <option value={2000}>Fire 1</option>
+            <option value={2001}>Fire 2</option>
+            <option value={2002}>Fire 3</option>
+            <option value={2003}>Fire 4</option>
           </select>
           <select className="select-input" aria-label="Speed" value={speedMs} onChange={(e) => setSpeedMs(Number(e.target.value))}>
             <option value={300}>Slow</option>
@@ -160,6 +167,12 @@ export function SimulateTab() {
           <div className="kpi-value">{data ? `${(data.travel_distance_m / 1000).toFixed(1)} km` : "0 km"}</div>
         </div>
         <div className="kpi-card">
+          <div className="kpi-label">Contained</div>
+          <div className="kpi-value">
+            {!data ? "—" : data.contained ? `${data.containment_min} min` : "Not within 5 h"}
+          </div>
+        </div>
+        <div className="kpi-card">
           <div className="kpi-label">Elapsed Time</div>
           <div className="kpi-value">{t * 10} min</div>
         </div>
@@ -172,13 +185,11 @@ export function SimulateTab() {
               <canvas ref={ref} className="sim-canvas" />
             </div>
             <div className="legend">
-              <span className="legend-item"><span className="swatch" style={{ background: "#cfddcd" }} /> Unburned</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#ea580c" }} /> Burning</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#475569" }} /> Burned</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#0284c7" }} /> Suppressed</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#ca8a04" }} /> Firebreak</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#0369a1", borderRadius: "999px" }} /> Crew/Air</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#d97706" }} /> Dozer</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#2e3a2e" }} /> Unburned</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#ff4d1c" }} /> Burning</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#4a4a4a" }} /> Burned</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#3fd2c7" }} /> Suppressed</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#3fd2c7", borderRadius: "999px" }} /> Crew</span>
             </div>
           </div>
 

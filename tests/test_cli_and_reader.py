@@ -58,7 +58,7 @@ def test_cli_doctor_and_evaluate_json() -> None:
     assert ev.returncode == 0, ev.stderr
     ev_body = json.loads(ev.stdout)
     assert "cal01_eval" in ev_body
-    assert "benchmark_100" in ev_body
+    assert "benchmark_organiser" in ev_body
 
 
 def test_cli_parse_report_json() -> None:

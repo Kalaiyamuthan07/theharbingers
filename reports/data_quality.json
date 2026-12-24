@@ -1,0 +1,261 @@
+{
+  "is_synthetic": false,
+  "source": "organiser thermal_packets.csv and weather_packets.csv",
+  "drift_reference": "CAL01",
+  "scenarios": {
+    "CAL01": {
+      "thermal_packets": 19732,
+      "weather_packets": 1314,
+      "duplicates_removed": {
+        "thermal": 461,
+        "weather": 55
+      },
+      "thermal_percent_converted": 9127,
+      "wind_kmh_converted": 664,
+      "thermal_flags": {
+        "missing": 663,
+        "long_delay": 1800,
+        "sentinel_-999": 673,
+        "out_of_range": 346
+      },
+      "thermal_flags_by_source": {
+        "GROUND_A": {
+          "long_delay": 520,
+          "sentinel_-999": 212,
+          "out_of_range": 119,
+          "missing": 201
+        },
+        "DRONE_B": {
+          "missing": 139,
+          "long_delay": 444,
+          "sentinel_-999": 145,
+          "out_of_range": 77
+        },
+        "DRONE_A": {
+          "long_delay": 434,
+          "sentinel_-999": 152,
+          "missing": 154,
+          "out_of_range": 65
+        },
+        "SAT_A": {
+          "long_delay": 402,
+          "sentinel_-999": 164,
+          "missing": 169,
+          "out_of_range": 85
+        }
+      },
+      "weather_flags": {
+        "out_of_range_wind_dir": 44,
+        "wind_dir_invalid": 112,
+        "long_delay": 121,
+        "humidity_invalid": 96,
+        "out_of_range_wind_speed": 31,
+        "wind_speed_invalid": 117,
+        "wind_speed_missing": 63,
+        "temp_invalid": 94,
+        "wind_dir_missing": 51,
+        "sentinel_-999": 39,
+        "out_of_range_humidity": 37
+      },
+      "usable_thermal_pct": 91.5
+    },
+    "BLIND01": {
+      "thermal_packets": 19708,
+      "weather_packets": 1300,
+      "duplicates_removed": {
+        "thermal": 411,
+        "weather": 56
+      },
+      "thermal_percent_converted": 8978,
+      "wind_kmh_converted": 657,
+      "thermal_flags": {
+        "long_delay": 1799,
+        "sentinel_-999": 697,
+        "out_of_range": 342,
+        "missing": 621
+      },
+      "thermal_flags_by_source": {
+        "DRONE_A": {
+          "out_of_range": 66,
+          "long_delay": 382,
+          "missing": 148,
+          "sentinel_-999": 158
+        },
+        "DRONE_B": {
+          "long_delay": 405,
+          "sentinel_-999": 174,
+          "missing": 131,
+          "out_of_range": 89
+        },
+        "GROUND_A": {
+          "long_delay": 593,
+          "missing": 191,
+          "sentinel_-999": 229,
+          "out_of_range": 114
+        },
+        "SAT_A": {
+          "missing": 151,
+          "long_delay": 419,
+          "sentinel_-999": 136,
+          "out_of_range": 73
+        }
+      },
+      "weather_flags": {
+        "long_delay": 122,
+        "wind_speed_invalid": 100,
+        "wind_speed_missing": 57,
+        "sentinel_-999": 37,
+        "wind_dir_invalid": 114,
+        "humidity_invalid": 94,
+        "out_of_range_wind_dir": 41,
+        "temp_invalid": 75,
+        "out_of_range_humidity": 18,
+        "wind_dir_missing": 53,
+        "out_of_range_wind_speed": 26
+      },
+      "usable_thermal_pct": 91.6,
+      "drift_vs_cal01": {
+        "method": "PSI",
+        "overall_status": "high",
+        "max_psi": 1.6915,
+        "features": {
+          "thermal_value": {
+            "psi": 0.0012,
+            "status": "low",
+            "ref_mean": 0.255,
+            "cur_mean": 0.252
+          },
+          "quality_hint": {
+            "psi": 0.0007,
+            "status": "low",
+            "ref_mean": 0.773,
+            "cur_mean": 0.776
+          },
+          "arrival_delay_steps": {
+            "psi": 0.0001,
+            "status": "low",
+            "ref_mean": 2.589,
+            "cur_mean": 2.593
+          },
+          "wind_speed_mps": {
+            "psi": 0.0113,
+            "status": "low",
+            "ref_mean": 8.81,
+            "cur_mean": 8.68
+          },
+          "wind_from_deg": {
+            "psi": 1.6915,
+            "status": "high",
+            "ref_mean": 103.127,
+            "cur_mean": 151.629
+          },
+          "humidity_frac": {
+            "psi": 0.0135,
+            "status": "low",
+            "ref_mean": 0.442,
+            "cur_mean": 0.444
+          }
+        }
+      }
+    },
+    "BLIND02": {
+      "thermal_packets": 19739,
+      "weather_packets": 1302,
+      "duplicates_removed": {
+        "thermal": 482,
+        "weather": 60
+      },
+      "thermal_percent_converted": 9057,
+      "wind_kmh_converted": 651,
+      "thermal_flags": {
+        "long_delay": 1755,
+        "out_of_range": 352,
+        "missing": 639,
+        "sentinel_-999": 679
+      },
+      "thermal_flags_by_source": {
+        "DRONE_B": {
+          "long_delay": 398,
+          "sentinel_-999": 152,
+          "missing": 136,
+          "out_of_range": 83
+        },
+        "SAT_A": {
+          "long_delay": 383,
+          "missing": 165,
+          "sentinel_-999": 158,
+          "out_of_range": 61
+        },
+        "DRONE_A": {
+          "missing": 149,
+          "sentinel_-999": 159,
+          "out_of_range": 100,
+          "long_delay": 430
+        },
+        "GROUND_A": {
+          "long_delay": 544,
+          "out_of_range": 108,
+          "missing": 189,
+          "sentinel_-999": 210
+        }
+      },
+      "weather_flags": {
+        "out_of_range_wind_dir": 44,
+        "wind_dir_invalid": 117,
+        "long_delay": 117,
+        "wind_dir_missing": 53,
+        "temp_invalid": 79,
+        "wind_speed_invalid": 96,
+        "wind_speed_missing": 57,
+        "out_of_range_wind_speed": 27,
+        "sentinel_-999": 32,
+        "humidity_invalid": 125,
+        "out_of_range_humidity": 40
+      },
+      "usable_thermal_pct": 91.5,
+      "drift_vs_cal01": {
+        "method": "PSI",
+        "overall_status": "high",
+        "max_psi": 1.3479,
+        "features": {
+          "thermal_value": {
+            "psi": 0.001,
+            "status": "low",
+            "ref_mean": 0.255,
+            "cur_mean": 0.253
+          },
+          "quality_hint": {
+            "psi": 0.0007,
+            "status": "low",
+            "ref_mean": 0.773,
+            "cur_mean": 0.773
+          },
+          "arrival_delay_steps": {
+            "psi": 0.0006,
+            "status": "low",
+            "ref_mean": 2.589,
+            "cur_mean": 2.583
+          },
+          "wind_speed_mps": {
+            "psi": 0.0048,
+            "status": "low",
+            "ref_mean": 8.81,
+            "cur_mean": 9.061
+          },
+          "wind_from_deg": {
+            "psi": 1.3479,
+            "status": "high",
+            "ref_mean": 103.127,
+            "cur_mean": 181.044
+          },
+          "humidity_frac": {
+            "psi": 0.0043,
+            "status": "low",
+            "ref_mean": 0.442,
+            "cur_mean": 0.443
+          }
+        }
+      }
+    }
+  }
+}

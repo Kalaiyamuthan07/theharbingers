@@ -249,6 +249,28 @@ class O3FirebreakLookAhead(O2LookAheadHungarian):
         return actions + dozer_actions
 
 
+class O4SpreadCutting(Strategy):
+    """Send crews to the burning cells that would light the most new fire before burning out."""
+
+    strategy_id = "O4"
+
+    def __init__(self, travel_cost_weight: float = 0.85, top_k: int = 24) -> None:
+        self.travel_cost_weight = travel_cost_weight
+        self.top_k = top_k
+
+    def act(self, ctx: StrategyContext) -> list[UnitAction]:
+        active_mask = _active_perimeter(ctx.batch.state[0].cpu().numpy())
+        if not active_mask.any():
+            return []
+        steps_left = (ctx.sim.burn_dur - ctx.batch.burn_age).clamp_min(0)
+        caused = (ctx.sim.spread_potential(ctx.batch) * steps_left)[0].cpu().numpy()
+        threat = (caused / max(float(caused[active_mask].max()), 1e-6)).astype(np.float32)
+        targets = _fleet_aware_targets(
+            active_mask, threat, ctx.units, top_k=self.top_k, min_spacing=1.5
+        )
+        return hungarian_assign(ctx.units, targets, travel_cost_weight=self.travel_cost_weight)
+
+
 def make_strategy(strategy_id: str, cfg: dict[str, Any] | None = None) -> Strategy:
     sid = strategy_id.upper()
     if sid == "B0":
@@ -261,4 +283,6 @@ def make_strategy(strategy_id: str, cfg: dict[str, Any] | None = None) -> Strate
         return O2LookAheadHungarian()
     if sid == "O3":
         return O3FirebreakLookAhead()
-    raise KeyError(f"Unknown strategy '{strategy_id}'. Expected one of B0, B2, O1, O2, O3.")
+    if sid == "O4":
+        return O4SpreadCutting()
+    raise KeyError(f"Unknown strategy '{strategy_id}'. Expected one of B0, B2, O1, O2, O3, O4.")

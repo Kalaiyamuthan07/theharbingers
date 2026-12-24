@@ -6,7 +6,7 @@ Zero Python loops over cells; zero network calls.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -115,9 +115,14 @@ class FireSim:
         self.m_pow = float(p["moisture_damping_power"])
         self.burn_dur = int(p["default_burn_duration_steps"])
         self.supp_mult = float(p["suppression_multiplier"])
+        # Optional spread law learned from organiser historical_transitions.csv.
+        # When absent the hand-specified Rothermel-inspired formula is used.
+        self.kernel: dict[str, float] | None = p.get("transition_kernel")
 
     def compute_ignition_probs(self, batch: SimBatchState) -> torch.Tensor:
         """Compute per-cell next-step ignition probability `[B, H, W]`."""
+        if self.kernel is not None:
+            return self._learned_ignition_probs(batch, self.kernel)
         burning = (batch.state == BURNING).float()
         eligible = (batch.state == UNBURNED) & (batch.fuel_density > 0.01)
 
@@ -163,6 +168,81 @@ class FireSim:
         supp_mask = batch.suppression_timer > 0
         probs = torch.where(supp_mask, probs * self.supp_mult, probs)
         return probs.clamp(0.0, 1.0)
+
+    def _learned_ignition_probs(self, batch: SimBatchState, k: dict[str, float]) -> torch.Tensor:
+        """Ignition probability from the learned per-neighbour logistic transition law.
+
+        Each burning neighbour contributes hazard ``-log(1 - p_ij) = softplus(logit)``; hazards
+        add up, so the result equals the noisy-OR ``1 - prod(1 - p_ij)`` used by the formula.
+        """
+        out = torch.zeros_like(batch.fuel_density)
+        burning_any = (batch.state == BURNING).any(dim=0)
+        rows = torch.nonzero(burning_any.any(dim=1)).flatten()
+        cols = torch.nonzero(burning_any.any(dim=0)).flatten()
+        if rows.numel() == 0:
+            return out
+        # Only cells beside fire can ignite, so work on the fire's bounding box plus one cell.
+        box = (
+            slice(None),
+            slice(max(0, int(rows[0]) - 1), int(rows[-1]) + 2),
+            slice(max(0, int(cols[0]) - 1), int(cols[-1]) + 2),
+        )
+        state = batch.state[box]
+        elevation = batch.elevation[box]
+        fuel = batch.fuel_density[box]
+        burning = (state == BURNING).float()
+        eligible = (state == UNBURNED) & (fuel > 0.01)
+        to_rad = torch.deg2rad((batch.wind_dir_from[box] + 180.0) % 360.0)
+        w_c = batch.wind_speed[box] * torch.sin(to_rad)
+        w_r = batch.wind_speed[box] * torch.cos(to_rad)
+        base = k["intercept"] + k["fuel_density"] * fuel + k["moisture"] * batch.fuel_moisture[box]
+        hazard = torch.zeros_like(burning)
+        for dr, dc, dist_mult in _NEIGHBOURS:
+            dist_m = self.cell_size_m * dist_mult
+            rise = elevation - _shift(elevation, dr, dc, 0.0)
+            slope_deg = torch.rad2deg(torch.atan(rise / dist_m)).clamp(-45.0, 45.0)
+            wind_toward = (w_r * dr + w_c * dc) / dist_mult
+            logit = (
+                base
+                + k["slope_deg"] * slope_deg
+                + k["wind_toward_target_ms"] * wind_toward
+                + k["distance_m"] * dist_m
+            )
+            hazard += F.softplus(logit) * _shift(burning, dr, dc, 0.0)
+        hazard = hazard * float(k.get("hazard_scale", 1.0))
+        if batch.spread_multiplier is not None:
+            sm = batch.spread_multiplier.to(device=hazard.device, dtype=hazard.dtype)
+            sm = sm.view(-1, 1, 1) if sm.ndim == 1 else sm
+            hazard = hazard * (sm[box] if sm.shape[-2:] == out.shape[-2:] else sm).clamp_min(0.0)
+        probs = torch.where(eligible, 1.0 - torch.exp(-hazard), torch.zeros_like(hazard))
+        supp_mask = batch.suppression_timer[box] > 0
+        out[box] = torch.where(supp_mask, probs * self.supp_mult, probs).clamp(0.0, 1.0)
+        return out
+
+    def spread_potential(
+        self, batch: SimBatchState, unburned: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        """Expected new ignitions each cell would cause in the next step if it were burning.
+
+        ``unburned`` optionally gives the probability ``[B, H, W]`` that a cell can still ignite;
+        by default it is read from ``batch.state``.
+        """
+        if unburned is None:
+            unburned = (batch.state == UNBURNED).float()
+        target = unburned * (batch.fuel_density > 0.01)
+        everywhere = replace(batch, state=torch.full_like(batch.state, UNBURNED))
+        total = torch.zeros_like(batch.fuel_density)
+        # One source per 3x3 block never shares a target with another source, so nine passes
+        # give exact per-source effects through the same physics as the simulator.
+        for r0 in range(3):
+            for c0 in range(3):
+                source = torch.zeros_like(batch.state, dtype=torch.bool)
+                source[:, r0::3, c0::3] = True
+                burning = torch.where(source, BURNING, UNBURNED)
+                p = self.compute_ignition_probs(replace(everywhere, state=burning)) * target
+                caused = F.avg_pool2d(p.unsqueeze(1), 3, stride=1, padding=1).squeeze(1) * 9.0
+                total += torch.where(source, caused, 0.0)
+        return total
 
     def step(
         self, batch: SimBatchState, generator: torch.Generator

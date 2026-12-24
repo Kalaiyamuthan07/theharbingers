@@ -135,6 +135,8 @@ def load_organiser_terrain(raw_dir: Path = DEFAULT_RAW_DIR) -> OrganiserTerrain:
         fuel_grid[r, c] = float(fuel[i])
         moist_grid[r, c] = float(moist[i])
         cover_grid[r, c] = str(df["land_cover"].iloc[i]).strip().lower()
+    # CAL01 truth marks exactly the rock cells as not burnable.
+    fuel_grid[cover_grid == "rock"] = 0.0
 
     return OrganiserTerrain(
         elevation_m=elev_grid,
