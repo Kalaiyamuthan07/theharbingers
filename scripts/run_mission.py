@@ -3,11 +3,11 @@
 import argparse
 import json
 
-from fireline.mission.runner import run_mission_pipeline
+from prometheus.mission.runner import run_mission_pipeline
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run Fireline mission-day pipeline.")
+    parser = argparse.ArgumentParser(description="Run Prometheus mission-day pipeline.")
     parser.add_argument("--input", required=True, help="Path to organizer CSV/NPZ/NPY file.")
     parser.add_argument("--mission-id", default="mission_day_rehearsal")
     parser.add_argument("--n-seeds", type=int, default=4)

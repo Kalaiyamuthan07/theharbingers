@@ -2,7 +2,7 @@
 
 import torch
 
-from fireline.simulation.engine import (
+from prometheus.simulation.engine import (
     BURNED,
     BURNING,
     NONFUEL,

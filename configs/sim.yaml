@@ -1,4 +1,4 @@
-# Fireline simulation configuration (single source of truth — no hardcoded constants)
+# Prometheus simulation configuration (single source of truth — no hardcoded constants)
 grid:
   height: 64
   width: 64

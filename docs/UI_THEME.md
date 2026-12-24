@@ -1,4 +1,4 @@
-# Fireline — UI Theme & Visual Language
+# Prometheus — UI Theme & Visual Language
 
 > Companion to `PROJECT_DOCUMENTATION.md`. Defines the "Field Console" visual system for `web/`.
 > Single source of truth alongside `web/src/styles/tokens.css`.

@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from fireline.api import app as api_app
-from fireline.api.app import app
-from fireline.scenarios.adapter import UnsafeUploadError, validate_upload_safety
-from fireline.scenarios.importer import import_scenario_pipeline
+from prometheus.api import app as api_app
+from prometheus.api.app import app
+from prometheus.scenarios.adapter import UnsafeUploadError, validate_upload_safety
+from prometheus.scenarios.importer import import_scenario_pipeline
 
 client = TestClient(app)
 

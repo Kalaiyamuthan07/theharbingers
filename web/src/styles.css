@@ -1,4 +1,4 @@
-/* Fireline — Field Console instrument-panel stylesheet (offline, zero CDNs/gradients/glows) */
+/* Prometheus — Field Console instrument-panel stylesheet (offline, zero CDNs/gradients/glows) */
 @import "./styles/tokens.css";
 
 *,
@@ -95,8 +95,8 @@ pre,
 .brand-subtitle {
   color: var(--text-secondary);
   font-size: 12px;
-  font-family: var(--font-mono);
-  letter-spacing: 0.04em;
+  line-height: 1.35;
+  max-width: 62ch;
 }
 
 .status-badge {

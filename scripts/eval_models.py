@@ -18,9 +18,9 @@ from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_sc
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
-from fireline.models.evaluate import ignition_metrics, mask_metrics
-from fireline.models.ignition import IgnitionMLP
-from fireline.models.spread_net import ResidualSpreadUNet
+from prometheus.models.evaluate import ignition_metrics, mask_metrics
+from prometheus.models.ignition import IgnitionMLP
+from prometheus.models.spread_net import ResidualSpreadUNet
 
 
 def _clf_extras(probs: np.ndarray, targets: np.ndarray, thr: float = 0.5) -> dict[str, float]:

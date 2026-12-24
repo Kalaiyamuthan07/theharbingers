@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from fireline.simulation.engine import (
+from prometheus.simulation.engine import (
     BURNED,
     BURNING,
     UNBURNED,

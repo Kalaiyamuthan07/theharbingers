@@ -31,9 +31,9 @@ from sklearn.metrics import (
 from sklearn.preprocessing import StandardScaler
 from torch.utils.data import DataLoader, TensorDataset
 
-from fireline.models.calibrate import TemperatureScaler
-from fireline.models.evaluate import expected_calibration_error
-from fireline.models.ignition import IgnitionMLP
+from prometheus.models.calibrate import TemperatureScaler
+from prometheus.models.evaluate import expected_calibration_error
+from prometheus.models.ignition import IgnitionMLP
 
 FEATURES = [
     "fuel_density",

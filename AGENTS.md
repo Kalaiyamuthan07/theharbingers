@@ -1,6 +1,6 @@
-# Fireline agent rules
+# Prometheus agent rules
 
-Read `docs/BUILD_PLAN.md` before any task. Follow its phase order.
+Read `README.md`, `docs/methods.md` and `docs/limitations.md` before any task.
 
 ## Project
 Offline wildfire simulation and decision support. Grid 64 x 64, 100 m cells, 10 minute steps. Wind direction is the direction the wind comes FROM.
@@ -11,7 +11,7 @@ Offline wildfire simulation and decision support. Grid 64 x 64, 100 m cells, 10 
 - Adaption is used only when building the report reader. Never upload organiser data or keys. Ask before any paid run.
 - The command line and the interface call the same service layer. No logic lives only in one of them.
 - A parsed text report enters the estimator only after the operator confirms it.
-- Extend the existing code in `src/fireline/`. Do not rewrite working modules without saying why first.
+- Extend the existing code in `src/prometheus/`. Do not rewrite working modules without saying why first.
 - All observation reads go through `visible_packets(checkpoint)` (`available_step <= checkpoint`).
 - Never train or tune on test, BLIND01 or BLIND02 data.
 - Never invent data, metrics or results. Every number shown in the UI or docs comes from a saved run.
@@ -20,14 +20,14 @@ Offline wildfire simulation and decision support. Grid 64 x 64, 100 m cells, 10 
 - Label synthetic results as synthetic.
 
 ## How to work
-- Before coding a phase, list the files you will change and wait for approval.
+- Before a large change, list the files you will change and wait for approval.
 - If a data column, unit or format is unclear, ask. Do not guess.
 - Add tests with each change. Run `pytest` before saying a task is done.
 - Report what failed or was skipped.
 - Use relative paths. Code must run on Windows, macOS and Linux.
 
 ## Interface
-- Follow section 10 of the plan.
+- Follow `docs/UI_THEME.md`.
 - Plain words and sentence case.
 - No gradients, glass effects, glows, emoji, sparkle icons or identical card grids.
 - Every screen needs loading, empty and error states. Errors say how to fix the problem.

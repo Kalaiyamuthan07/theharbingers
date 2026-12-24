@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 import torch
 
-from fireline.blackout.local_filter import _local_ancestors, run_local_filter
-from fireline.blackout.packets import (
+from prometheus.blackout.local_filter import _local_ancestors, run_local_filter
+from prometheus.blackout.packets import (
     DEFAULT_RAW_DIR,
     PacketStream,
     ThermalPacket,
@@ -17,9 +17,9 @@ from fireline.blackout.packets import (
     load_packet_stream,
     load_terrain,
 )
-from fireline.blackout.sensors import SensorModel, reading_log_likelihood, source_offset
-from fireline.services.dispatch import route_risk
-from fireline.simulation.engine import FireSim, load_sim_config
+from prometheus.blackout.sensors import SensorModel, reading_log_likelihood, source_offset
+from prometheus.services.dispatch import route_risk
+from prometheus.simulation.engine import FireSim, load_sim_config
 
 needs_data = pytest.mark.skipif(
     not (DEFAULT_RAW_DIR / "thermal_packets.csv").exists(),
@@ -85,7 +85,7 @@ def test_route_risk_uses_the_arrival_time_forecast() -> None:
 
 @needs_data
 def test_local_filter_ignores_future_packets_and_is_deterministic() -> None:
-    from fireline.services.blackout import sensor_model
+    from prometheus.services.blackout import sensor_model
 
     sim = FireSim(load_sim_config("configs/cal01_fit.yaml"), device="cpu")
     stream = load_packet_stream("CAL01", DEFAULT_RAW_DIR)
@@ -110,7 +110,7 @@ def test_local_filter_ignores_future_packets_and_is_deterministic() -> None:
 
 @needs_data
 def test_shipped_forecast_quality_and_live_fault_detection() -> None:
-    from fireline.services.blackout import compute_forecast
+    from prometheus.services.blackout import compute_forecast
 
     fc = compute_forecast("CAL01", 42, n_members=96)
     truth = load_calibration_truth(DEFAULT_RAW_DIR, "CAL01")[42]
@@ -122,9 +122,9 @@ def test_shipped_forecast_quality_and_live_fault_detection() -> None:
 
 
 def test_o4_prefers_likely_fire_over_an_equal_guess() -> None:
-    from fireline.agents.units import AgentUnit
-    from fireline.optimisation.strategies import StrategyContext, make_strategy
-    from fireline.simulation.engine import BURNING, SimBatchState
+    from prometheus.agents.units import AgentUnit
+    from prometheus.optimisation.strategies import StrategyContext, make_strategy
+    from prometheus.simulation.engine import BURNING, SimBatchState
 
     sim = FireSim(load_sim_config("configs/cal01_fit.yaml"), device="cpu")
     state = torch.zeros((1, 64, 64), dtype=torch.int64)

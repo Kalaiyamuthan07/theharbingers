@@ -7,8 +7,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from fireline.api.app import app
-from fireline.blackout.packets import load_checkpoints
+from prometheus.api.app import app
+from prometheus.blackout.packets import load_checkpoints
 
 OUT = Path("web/public/demo")
 

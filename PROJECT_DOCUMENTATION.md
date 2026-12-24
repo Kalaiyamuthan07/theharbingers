@@ -1,11 +1,11 @@
-# Fireline architecture and API
+# Prometheus architecture and API
 
 Results and how to reproduce them are in [README.md](README.md). Methods are in
 [docs/methods.md](docs/methods.md) and limits in [docs/limitations.md](docs/limitations.md).
 
 ## 1. One service layer
 
-`src/fireline/services/` holds the Blackout forecast and the dispatch planner. The CLI, the API and the
+`src/prometheus/services/` holds the Blackout forecast and the dispatch planner. The CLI, the API and the
 interface all call it, so they cannot disagree. `configs/cal01_fit.yaml` holds the learned kernel and every filter
 setting.
 
@@ -34,10 +34,10 @@ flowchart LR
         SYN["Offline Synthetic\ndata/processed/"]
     end
 
-    subgraph Core["Fireline Core (src/fireline/)"]
+    subgraph Core["Prometheus Core (src/prometheus/)"]
         PKT["blackout/packets.py\nvisible_packets(checkpoint)"]
-        REL["blackout/reliability.py\nsource error rates & flags"]
-        EST["blackout/estimator.py\nlearned kernel, localised weights"]
+        REL["blackout/sensors.py\nfault correction"]
+        EST["blackout/local_filter.py\nlocal particle filter (A6)"]
         FC["blackout/forecast.py\n+0 / +30 / +60 identities"]
         SIM["simulation/engine.py\nbatched FireSim [N,64,64]"]
         ML["models/ (PyTorch)\nIgnitionMLP, SpreadUNet, FuelCoverMLP"]
@@ -46,7 +46,7 @@ flowchart LR
     end
 
     subgraph Front["Unified Serving"]
-        CLI["fireline.py -> cli.py\n(--help, --json)"]
+        CLI["prometheus.py -> cli.py\n(--help, --json)"]
         API["FastAPI (:8000)\nREST + GeoJSON + /reports"]
         UI["Field Console UI\n(web/dist served by FastAPI)"]
     end
@@ -89,11 +89,11 @@ Full audit: [reports/external_data_audit.md](reports/external_data_audit.md).
 - `data/processed/synthetic/spread_sequences.npz` (`360` synthetic episodes × 8 channels × 64×64)
 - `data/processed/report_reader_synthetic.csv` (`1,200` strictly synthetic radio-message / JSON-label pairs used for Adaption)
 
-## 5. API Reference (`src/fireline/api/app.py`)
+## 5. API Reference (`src/prometheus/api/app.py`)
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health` | Health check (`{"status":"ok","offline_ready":true,"version":"0.2.0"}`) |
+| `GET /health` | Health check (`{"status":"ok","offline_ready":true,"version":"1.0.0"}`) |
 | `GET /favicon.ico` | Returns `204 No Content` |
 | `GET /blackout/scenarios` | Lists `CAL01`, `BLIND01`, `BLIND02` with available cutoffs |
 | `GET /blackout/forecast/{scenario}/{step}` | Returns 64×64 probability grids, unobserved mask, source trust, and `CAL01` truth |

@@ -11,12 +11,12 @@ import numpy as np
 import torch
 from scipy.stats import wilcoxon
 
-from fireline.data.organiser import load_organiser_terrain, load_organiser_weather
-from fireline.evaluation.hidden_fire import HiddenFireObserver
-from fireline.evaluation.organiser_episode import run_organiser_episode
-from fireline.evaluation.stats import bootstrap_ci
-from fireline.services.blackout import DEFAULT_CONFIG, _stream, _terrain, sensor_model
-from fireline.simulation.engine import FireSim, load_sim_config
+from prometheus.data.organiser import load_organiser_terrain, load_organiser_weather
+from prometheus.evaluation.hidden_fire import HiddenFireObserver
+from prometheus.evaluation.organiser_episode import run_organiser_episode
+from prometheus.evaluation.stats import bootstrap_ci
+from prometheus.services.blackout import DEFAULT_CONFIG, _stream, _terrain, sensor_model
+from prometheus.simulation.engine import FireSim, load_sim_config
 
 RAW = Path("data/01_raw")
 WIND = {"steady_wind": None, "wind_shift_120deg": (12, 120.0)}

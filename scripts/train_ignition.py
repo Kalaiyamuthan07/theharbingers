@@ -3,11 +3,11 @@
 import argparse
 import json
 
-from fireline.models.train import train_and_evaluate_ignition
+from prometheus.models.train import train_and_evaluate_ignition
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train Fireline ignition model.")
+    parser = argparse.ArgumentParser(description="Train Prometheus ignition model.")
     parser.add_argument("--config", default="configs/models.yaml")
     parser.add_argument("--data", default="data/processed/synthetic/ignition_tabular.npz")
     parser.add_argument("--seed", type=int, default=42)

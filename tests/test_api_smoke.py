@@ -1,12 +1,12 @@
-"""Smoke tests for Fireline FastAPI endpoints (100% offline)."""
+"""Smoke tests for Prometheus FastAPI endpoints (100% offline)."""
 
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from fireline.api import app as api_app
-from fireline.api.app import app
+from prometheus.api import app as api_app
+from prometheus.api.app import app
 
 client = TestClient(app)
 
@@ -60,7 +60,7 @@ def test_mission_upload_and_run_flow(
 
     rep = client.get("/reports/mission_report")
     assert rep.status_code == 200
-    assert "Fireline Mission Report" in rep.text
+    assert "Prometheus Mission Report" in rep.text
 
 
 def test_whatif_deterministic_replay_and_standout_endpoints():

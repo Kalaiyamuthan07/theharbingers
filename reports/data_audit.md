@@ -125,14 +125,14 @@ No source files were modified during Phase 0.
 1. **Fleet mismatch (`configs/agents.yaml` vs `core_reference/resources.csv`):**
    - Current code defines 4 typed units (`C1` crew, `E1` engine, `H1` helicopter, `D1` bulldozer).
    - Organiser `resources.csv` defines **6 uniform units (`U1`–`U6`)** with explicit `speed_m_per_min`, `capacity_cells`, and `cooldown_min` — no unit types, no water refill, and no bulldozer.
-2. **Ignition model schema mismatch (`src/fireline/models/ignition.py` vs `historical_transitions.csv`):**
+2. **Ignition model schema mismatch (`src/prometheus/models/ignition.py` vs `historical_transitions.csv`):**
    - Current synthetic `IgnitionMLP` takes 10 tabular weather/NDVI/road/pop features.
    - Organiser `historical_transitions.csv` is **cell-to-neighbor spread ignition** with 5 physical features (`fuel_density`, `moisture`, `slope_deg`, `wind_toward_target_ms`, `distance_m`) and target `ignited_next_step` across 120 scenarios.
 3. **Wind direction convention difference (`historical_transitions.csv` vs `weather_packets.csv`):**
    - `weather_packets.csv` and `weather.csv` use `wind_from_deg` (meteorological FROM).
    - `historical_transitions.csv` uses `wind_toward_target_ms` (projection TOWARD target cell). Must be explicitly documented and kept distinct so signs are never flipped.
 4. **Missing `blackout` subpackage & CLI:**
-   - `src/fireline/blackout/` (`packets.py`, `reliability.py`, `estimator.py`, `forecast.py`, `evaluate.py`) and root `fireline.py` do not exist yet.
+   - `src/prometheus/blackout/` (`packets.py`, `reliability.py`, `estimator.py`, `forecast.py`, `evaluate.py`) and root `prometheus.py` do not exist yet.
 5. **Sentinel `-999.0` and mixed units in raw data:**
    - Current `FireSim` assumes clean SI units (`m`, `m/s`, fraction `[0, 1]`, `deg [0, 360)`). Phase 1 loaders **must** deduplicate, convert `ft → m`, `km/h → m/s`, `pct → fraction`, wrap/flag invalid `wind_from_deg`, and mask `-999.0` / out-of-range values as missing/flagged (never silently dropped).
 6. **Non-burnable rock cells:**

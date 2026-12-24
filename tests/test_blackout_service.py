@@ -10,19 +10,19 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 
-from fireline.agents.units import AgentUnit
-from fireline.api import app as api_app
-from fireline.blackout.estimator import _localised_weights
-from fireline.blackout.packets import DEFAULT_RAW_DIR
-from fireline.optimisation.strategies import StrategyContext, make_strategy
-from fireline.services.blackout import (
+from prometheus.agents.units import AgentUnit
+from prometheus.api import app as api_app
+from prometheus.blackout.estimator import _localised_weights
+from prometheus.blackout.packets import DEFAULT_RAW_DIR
+from prometheus.optimisation.strategies import StrategyContext, make_strategy
+from prometheus.services.blackout import (
     FieldReport,
     compute_forecast,
     load_confirmed_reports,
     scenario_wind,
 )
-from fireline.services.dispatch import plan_organiser_dispatch, recommend_recon
-from fireline.simulation.engine import BURNING, FireSim, SimBatchState, load_sim_config
+from prometheus.services.dispatch import plan_organiser_dispatch, recommend_recon
+from prometheus.simulation.engine import BURNING, FireSim, SimBatchState, load_sim_config
 
 needs_data = pytest.mark.skipif(
     not (DEFAULT_RAW_DIR / "thermal_packets.csv").exists(),
@@ -151,6 +151,9 @@ def test_confirm_and_clear_report_api(tmp_path: Path, monkeypatch: pytest.Monkey
     client = TestClient(api_app.app)
     body = {"scenario_id": "BLIND01", "raw_text": "x", "cell_id": "C2015", "state": "burning"}
     assert client.post("/reports/confirm", json=body).status_code == 400  # no event_step
+    for bad in ({"cell_id": "C9999"}, {"state": "exploding"}, {"event_step": 500}):
+        res = client.post("/reports/confirm", json={"event_step": 18, **body, **bad})
+        assert res.status_code in (400, 422), bad
     assert client.post("/reports/confirm", json={**body, "event_step": 18}).status_code == 200
     cleared = client.post("/reports/clear?scenario_id=BLIND01").json()
     assert cleared["removed"] == 1

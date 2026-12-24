@@ -24,7 +24,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from fireline.models.ignition import IgnitionMLP
+from prometheus.models.ignition import IgnitionMLP
 
 
 def _sha256(path: Path) -> str:

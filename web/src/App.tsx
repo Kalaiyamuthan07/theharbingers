@@ -39,9 +39,11 @@ export function App() {
             <div className="brand-group">
               <h1 className="brand-title">
                 <span className="brand-mark" aria-hidden="true" />
-                Fireline
+                Prometheus
               </h1>
-              <span className="brand-subtitle">Wildfire Risk, Forecast & Containment Platform</span>
+              <span className="brand-subtitle">
+                Predictive Remote Observation and Monitoring for Environmental Threats, Wildfire Early Warning and Understanding Systems
+              </span>
             </div>
             <span className="status-badge">
               <span className="status-dot" /> Offline Ready
@@ -73,7 +75,7 @@ export function App() {
       </main>
 
       <footer className="footer">
-        <span>Fireline v0.2.0 · PyTorch IgnitionMLP & ResidualSpreadUNet</span>
+        <span>Prometheus v1.0.0 · Decision support only, not validated for life-safety use</span>
         <span>Zero network calls · 64×64 grid · 100 m/cell · 10 min/step</span>
       </footer>
     </div>

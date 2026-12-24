@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from fireline.blackout.packets import (
+from prometheus.blackout.packets import (
     DEFAULT_RAW_DIR,
     PacketStream,
     ThermalPacket,

@@ -7,11 +7,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from fireline.data.clean import clean_dataframe
-from fireline.data.grid import tabular_to_grid
-from fireline.data.ingest import load_source, profile_dataframe
-from fireline.data.schema import infer_schema_mapping
-from fireline.data.validate import (
+from prometheus.data.clean import clean_dataframe
+from prometheus.data.grid import tabular_to_grid
+from prometheus.data.ingest import load_source, profile_dataframe
+from prometheus.data.schema import infer_schema_mapping
+from prometheus.data.validate import (
     SchemaValidationError,
     validate_cleaned_dataframe,
     validate_raster_stack,

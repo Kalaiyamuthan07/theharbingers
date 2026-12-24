@@ -5,18 +5,19 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from fireline.api.app import app
-from fireline.data.organiser import (
+from prometheus.api.app import app
+from prometheus.data.organiser import (
     load_organiser_resources,
     load_organiser_terrain,
     load_organiser_weather,
 )
-from fireline.services.dispatch import plan_organiser_dispatch
+from prometheus.services.dispatch import plan_organiser_dispatch
 
 _HAS_RAW = (Path("data/01_raw/core_reference") / "resources.csv").exists()
 _HAS_BLIND01 = (Path("reports/blind/BLIND01") / "BLIND01_step42_forecast.npz").exists()
@@ -57,7 +58,7 @@ def test_unknown_scenario_rejected_in_service_api_and_cli() -> None:
     proc = subprocess.run(
         [
             sys.executable,
-            "fireline.py",
+            "prometheus.py",
             "plan",
             "--scenario",
             "NO_SUCH_SCENARIO",
@@ -90,7 +91,7 @@ def test_plan_uses_organiser_units_and_blackout_probs() -> None:
     cli_res = subprocess.run(
         [
             sys.executable,
-            "fireline.py",
+            "prometheus.py",
             "plan",
             "--scenario",
             "BLIND01",
@@ -104,3 +105,14 @@ def test_plan_uses_organiser_units_and_blackout_probs() -> None:
     )
     assert cli_res.returncode == 0, cli_res.stderr
     assert json.loads(cli_res.stdout)["orders"] == plan["orders"]
+
+
+@pytest.mark.skipif(not _HAS_BLIND01, reason="Frozen BLIND01 forecast not present")
+def test_repeat_plans_come_from_memory_and_cannot_be_corrupted() -> None:
+    first = plan_organiser_dispatch("BLIND01", 42)
+    expected = first["orders"][0]["target_cell"]
+    first["orders"][0]["target_cell"] = "changed by a caller"
+    start = time.perf_counter()
+    again = plan_organiser_dispatch("BLIND01", 42)
+    assert time.perf_counter() - start < 0.2
+    assert again["orders"][0]["target_cell"] == expected

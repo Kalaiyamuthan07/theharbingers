@@ -87,6 +87,7 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
   const [recon, setRecon] = useState<MapRecon[]>([]);
   const [showPlan, setShowPlan] = useState(true);
   const [recorded, setRecorded] = useState(false);
+  const [planLoading, setPlanLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [ordersErr, setOrdersErr] = useState<string | null>(null);
@@ -130,6 +131,7 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
       .finally(() => {
         if (active) setLoading(false);
       });
+    setPlanLoading(true);
     void getJsonOrRecorded<Plan>(
       `/blackout/plan/${scenario}/${checkpoint}`,
       `/demo/blackout/${scenario}_${checkpoint}_plan.json`
@@ -145,6 +147,9 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
         setOrders([]);
         setRecon([]);
         setOrdersErr(e.message);
+      })
+      .finally(() => {
+        if (active) setPlanLoading(false);
       });
     return () => {
       active = false;
@@ -152,14 +157,14 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
   }, [scenario, checkpoint, refresh]);
 
   useEffect(() => {
-    if (!playing || loading) return;
+    if (!playing || loading || planLoading) return;
     const id = window.setTimeout(() => {
       const next = CHECKPOINTS[CHECKPOINTS.indexOf(checkpoint) + 1];
       if (next === undefined) setPlaying(false);
       else setCheckpoint(next);
     }, ROUTE_MS + 1200);
     return () => window.clearTimeout(id);
-  }, [playing, loading, checkpoint]);
+  }, [playing, loading, planLoading, checkpoint]);
 
   useEffect(() => {
     if (!data) return;
@@ -425,7 +430,7 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
                 ) : (
                   !ordersErr && (
                     <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-                      No dispatch orders loaded for this checkpoint.
+                      {planLoading ? "Working out crew orders…" : "No dispatch orders for this checkpoint."}
                     </div>
                   )
                 )}

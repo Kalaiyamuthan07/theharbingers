@@ -1,7 +1,7 @@
 # Manual Downloads Checklist (Supplementary Datasets)
 
 These datasets require a free login/API key and are **optional** supplements.
-The core Fireline platform runs fully offline without them using `FireSim`
+The core Prometheus platform runs fully offline without them using `FireSim`
 synthetic generation and `data/reference/scott_burgan_40.csv`.
 
 1. **Next Day Wildfire Spread (Kaggle)** — `fantineh/next-day-wildfire-spread`

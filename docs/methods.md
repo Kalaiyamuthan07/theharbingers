@@ -1,6 +1,6 @@
-# Fireline — Methods
+# Prometheus — Methods
 
-## 0. Blackout estimator (`src/fireline/blackout/`, `src/fireline/services/blackout.py`)
+## 0. Blackout estimator (`src/prometheus/blackout/`, `src/prometheus/services/blackout.py`)
 
 1. **Availability gate.** `visible_packets(checkpoint)` returns only packets with
    `available_step <= checkpoint`. A test injects a future packet and requires an identical forecast.
@@ -23,7 +23,7 @@
 8. **Route safety.** A route is rejected when the forecast gives 25% or more chance of active fire on it at the time
    the crew passes. The last two cells are exempt because crews work beside fire.
 
-## 1. Physics Engine (`src/fireline/simulation/engine.py`)
+## 1. Physics Engine (`src/prometheus/simulation/engine.py`)
 
 Vectorised PyTorch stochastic cellular automaton on a fixed **64 × 64** grid
 (`100 m × 100 m` = `1.0 ha` per cell, `10-minute` time step). States are
@@ -43,7 +43,7 @@ views, zero Python cell loops):
 - Combined probability: `P_ignite = 1 - prod(1 - p_ij)`, sampled using a seeded
   `torch.Generator` for strict reproducibility.
 
-## 2. Data Pipeline (`src/fireline/data/`)
+## 2. Data Pipeline (`src/prometheus/data/`)
 
 - **Ingestion:** CSV, TSV, JSON, NPY, NPZ (plus optional XLSX, GeoTIFF, NetCDF).
 - **Schema Adapter:** fuzzy alias matching + header-hint and value-range unit
@@ -56,7 +56,7 @@ views, zero Python cell loops):
 - **Validation:** fails loudly via `SchemaValidationError` on missing required
   columns, remaining NaNs, or out-of-bounds values.
 
-## 3. Predictive Models (`src/fireline/models/`, PyTorch only)
+## 3. Predictive Models (`src/prometheus/models/`, PyTorch only)
 
 - **IgnitionMLP:** tabular PyTorch MLP predicting ignition logits, calibrated
   with post-hoc **temperature scaling** (`calibrate.py`). Compared against a
@@ -67,7 +67,7 @@ views, zero Python cell loops):
   **persistence** and **physics-only MC** baselines using IoU, Dice/F1, Brier,
   and ECE.
 - **Tracking:** all runs logged locally to offline MLflow
-  (`sqlite:///mlruns/mlflow.db`, experiment `fireline`).
+  (`sqlite:///mlruns/mlflow.db`, experiment `prometheus`).
 
 ## 4. Multi-Agent Coordination & Optimisation
 

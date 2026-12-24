@@ -129,7 +129,8 @@ export function LivePredictTab() {
         <div>
           <h2 className="page-title">Live Model Inference</h2>
           <p className="page-desc">
-            Real-time predictions powered by the trained PyTorch IgnitionMLP and ResidualSpreadUNet checkpoints.
+            Try the two PyTorch models live. Both were trained on synthetic data and are separate from the
+            Blackout forecast on the Situation tab.
           </p>
         </div>
         <span className="meta-chip">PyTorch Live · Calibrated · MC-Dropout</span>

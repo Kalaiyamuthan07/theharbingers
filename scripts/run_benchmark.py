@@ -1,9 +1,9 @@
-"""Thin entry point for running the N=100 paired-seed Fireline benchmark."""
+"""Thin entry point for running the N=100 paired-seed Prometheus benchmark."""
 
 import argparse
 import json
 
-from fireline.evaluation.benchmark import run_paired_benchmark
+from prometheus.evaluation.benchmark import run_paired_benchmark
 
 
 def main() -> None:

@@ -2,7 +2,7 @@
 
 import torch
 
-from fireline.simulation.engine import FireSim, load_sim_config
+from prometheus.simulation.engine import FireSim, load_sim_config
 
 
 def test_same_seed_gives_identical_output():
