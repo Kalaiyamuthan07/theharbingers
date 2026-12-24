@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -33,6 +33,7 @@ class ForecastOutput:
     ess_log: list[dict[str, float]]
     packet_ids_used: list[str]
     flag_summary: dict[str, Any]
+    source_offsets: dict[str, float] = field(default_factory=dict)
 
     def verify_identities(self, tol: float = 1e-5) -> bool:
         """Verify mathematical consistency required by Build Plan section 4.4."""
@@ -59,6 +60,7 @@ class ForecastOutput:
             "n_observed_cells": int((self.observed_count > 0).sum()),
             "n_unobserved_cells": int((self.observed_count == 0).sum()),
             "mean_ess": mean_ess,
+            "source_offsets": {k: round(v, 3) for k, v in sorted(self.source_offsets.items())},
             "identities_hold": self.verify_identities(),
         }
 
@@ -138,4 +140,5 @@ def generate_forecast(
         ess_log=estimate.ess_log,
         packet_ids_used=estimate.packet_ids_used,
         flag_summary=estimate.flag_summary,
+        source_offsets=estimate.source_offsets,
     )

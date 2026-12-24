@@ -9,16 +9,19 @@
    `historical_transitions.csv` (scenarios 0..83). Neighbour hazards `-log(1 - p_ij)` add up, and
    `P(ignite) = 1 - exp(-scale * sum)`. The old formula stopped all spread at 30% fuel moisture,
    but organiser terrain reaches 40% and the transition data still shows ignitions there.
-3. **Particle filter.** 256 simulated fires replay from step 0 with varied wind, moisture and speed.
-   Each packet re-weights them using its source's false-alarm and miss rates, learned on CAL01
-   steps 18, 30 and 42.
-4. **Localised weights.** A fire can be right in the north and wrong in the south, so each cell gets its own
-   member weights from packets of the last three steps, decaying with distance (5 cells).
-   `p_new = p_affected_later - p_affected_now` still holds exactly.
-5. **Settings** were chosen by a 40-point grid on steps 18, 30 and 42, minimising summed Brier score.
+3. **Sensor model.** Reading densities for clear, burning and burned-out ground come from CAL01 labels at
+   steps 18, 30 and 42. `quality_hint` is ignored because false-hot rates are the same at every quality level.
+4. **Live fault correction.** For each source and step, the median reading on ground the estimate calls clear is
+   compared with normal. The offset is subtracted. No labels are needed, so it works on BLIND feeds.
+5. **Local particle filter (A6).** 256 simulated fires replay from step 0. Each 4 x 4 tile weighs and resamples them
+   using readings within about 4 cells. Survivors keep their slot, so neighbouring tiles share ancestors and the
+   stitched fires stay coherent. A single global weight made diversity collapse. Settings came from a 27-point
+   grid on steps 18, 30 and 42. `p_new = p_affected_later - p_affected_now` holds exactly.
 6. **Field reports** become packets only after an operator confirms them.
 7. **Planner.** Hungarian assignment on A* routes, using threat, travel time and the scenario's own wind.
    It also names up to three cells where another observation would best reduce uncertainty.
+8. **Route safety.** A route is rejected when the forecast gives 25% or more chance of active fire on it at the time
+   the crew passes. The last two cells are exempt because crews work beside fire.
 
 ## 1. Physics Engine (`src/fireline/simulation/engine.py`)
 

@@ -10,6 +10,12 @@ const CONDITION_LABEL: Record<string, string> = {
 
 type Scores = Record<string, Record<string, number>>;
 
+interface HiddenRow {
+  burned_area_ha: { mean: number; ci_low: number; ci_high: number };
+  contained_rate: number;
+  false_callouts: number;
+}
+
 interface SuiteData {
   accuracy_eval?: {
     is_synthetic_holdout?: boolean;
@@ -30,6 +36,10 @@ interface SuiteData {
     shipped_variant?: string;
     constant_guess?: Scores;
     variants?: Record<string, { label?: string; mean: Scores }>;
+  };
+  hidden_fire?: {
+    n_seeds?: number;
+    conditions?: Record<string, Record<string, Record<string, HiddenRow>>>;
   };
   ignition_given?: {
     test_metrics?: Record<string, Record<string, number>>;
@@ -397,6 +407,47 @@ export function ScorecardTab() {
               and must drive to the fire. Runs that never contain the fire count as 300 minutes.
             </p>
           </div>
+
+          {suite?.hidden_fire?.conditions && (
+            <div className="card">
+              <div className="card-header">
+                <h3 className="card-title" style={{ margin: 0 }}>
+                  Dispatch when crews cannot see the fire
+                </h3>
+                <span className="pill pill-neutral">{suite.hidden_fire.n_seeds} seeds</span>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Condition</th>
+                      <th>Strategy</th>
+                      <th className="num">Burned, using our estimate (ha)</th>
+                      <th className="num">Contained</th>
+                      <th className="num">Trips to cells not burning</th>
+                      <th className="num">Burned, seeing the true fire (ha)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(suite.hidden_fire.conditions).flatMap(([cond, views]) =>
+                      Object.entries(views.estimate).map(([sid, m]) => (
+                        <tr key={`${cond}-${sid}`} className={sid === "O4" ? "row-highlight" : ""}>
+                          <td>{CONDITION_LABEL[cond] ?? cond}</td>
+                          <td><strong>{STRATEGY_LABEL[sid] ?? sid}</strong></td>
+                          <td className="num mono">{m.burned_area_ha.mean.toFixed(0)}</td>
+                          <td className="num">{Math.round(m.contained_rate * 100)}%</td>
+                          <td className="num mono">{m.false_callouts.toFixed(0)}</td>
+                          <td className="num mono">
+                            {views.true_fire[sid]?.burned_area_ha.mean.toFixed(0) ?? "—"}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <div className="split-equal">
             {Object.keys(robSummary).length > 0 && (

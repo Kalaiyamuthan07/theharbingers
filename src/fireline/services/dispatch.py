@@ -38,6 +38,9 @@ from fireline.simulation.engine import FireSim, SimBatchState, load_sim_config
 VALID_SCENARIOS = frozenset({"CAL01", "BLIND01", "BLIND02"})
 DEFAULT_BLIND_DIR = Path("reports/blind")
 UNREACHABLE_PENALTY = 1000.0
+UNSAFE_PENALTY = 100.0
+MAX_ROUTE_RISK = 0.25
+WORK_DISTANCE_CELLS = 2.0
 
 
 def _load_blackout_probs(
@@ -46,22 +49,25 @@ def _load_blackout_probs(
     raw_dir: Path,
     blind_dir: Path,
     reports: tuple[FieldReport, ...] = (),
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, str]:
-    """Return ``(p_active_now, p_affected_now, p_new_60, uncertainty_now, prob_source)``."""
+) -> tuple[dict[str, np.ndarray], str]:
+    """Return the forecast fields the planner needs and where they came from."""
+    fields = (
+        "p_active_now",
+        "p_active_30",
+        "p_active_60",
+        "p_affected_now",
+        "p_new_60",
+        "uncertainty_now",
+    )
     npz_path = blind_dir / scenario_id / f"{scenario_id}_step{checkpoint}_forecast.npz"
     if npz_path.exists() and not reports:
         data = np.load(npz_path)
-        return (
-            np.asarray(data["p_active_now"], dtype=np.float32),
-            np.asarray(data["p_affected_now"], dtype=np.float32),
-            np.asarray(data["p_new_60"], dtype=np.float32),
-            np.asarray(data["uncertainty_now"], dtype=np.float32),
-            str(npz_path.as_posix()),
-        )
+        grids = {k: np.asarray(data[k], dtype=np.float32) for k in fields}
+        return grids, str(npz_path.as_posix())
     if scenario_id == "CAL01" or reports:
         fc = compute_forecast(scenario_id, checkpoint, raw_dir=raw_dir, reports=reports)
         source = f"live_replay_with_{len(reports)}_field_reports" if reports else "live_replay"
-        return fc.p_active_now, fc.p_affected_now, fc.p_new_60, fc.uncertainty_now, source
+        return {k: getattr(fc, k) for k in fields}, source
 
     raise FileNotFoundError(
         f"Saved forecast not found for {scenario_id} step {checkpoint}: {npz_path}. "
@@ -90,6 +96,33 @@ def _spread_potential(
         suppression_timer=torch.zeros(shape, dtype=torch.int64),
     )
     return sim.spread_potential(batch, unburned=grid(1.0 - p_affected))[0].numpy()
+
+
+def _distance_to(row: int, col: int) -> np.ndarray:
+    rr, cc = np.mgrid[:GRID_H, :GRID_W]
+    return np.hypot(rr - row, cc - col)
+
+
+def route_risk(
+    path: list[tuple[int, int]], active_by_step: np.ndarray, cells_per_step: float
+) -> float:
+    """Highest chance of meeting active fire on the way in, at the time the crew is there.
+
+    ``active_by_step`` holds P(active) now, at +30 and at +60 minutes. The last cells are left out
+    because crews work beside fire by design.
+    """
+    worst, travelled = 0.0, 0.0
+    goal = path[-1]
+    for prev, cell in zip([path[0], *path], path):
+        travelled += math.hypot(cell[0] - prev[0], cell[1] - prev[1])
+        if math.hypot(cell[0] - goal[0], cell[1] - goal[1]) <= WORK_DISTANCE_CELLS:
+            break
+        at = min(travelled / max(cells_per_step, 0.1) / 3.0, 2.0)  # in units of 30 minutes
+        lo = min(int(at), 1)
+        frac = at - lo
+        p = (1 - frac) * active_by_step[(lo, *cell)] + frac * active_by_step[(lo + 1, *cell)]
+        worst = max(worst, float(p))
+    return worst
 
 
 def recommend_recon(
@@ -159,9 +192,12 @@ def plan_organiser_dispatch(
         weather = replace(
             weather, wind_speed_mps=wind.wind_speed_mps, wind_from_deg=wind.wind_from_deg
         )
-    p_act, p_affected, p_new60, uncertainty, prob_source = _load_blackout_probs(
-        sid, checkpoint, raw_dir, blind_dir, reports
+    probs, prob_source = _load_blackout_probs(sid, checkpoint, raw_dir, blind_dir, reports)
+    p_act, p_affected, p_new60 = (
+        probs[k] for k in ("p_active_now", "p_affected_now", "p_new_60")
     )
+    uncertainty = probs["uncertainty_now"]
+    active_by_step = np.stack([probs["p_active_now"], probs["p_active_30"], probs["p_active_60"]])
     burnable = terrain.fuel_density > 0.01
 
     # O4 ranks cells by the new fire they would cause. The older O1-O3 score blends active
@@ -181,6 +217,7 @@ def plan_organiser_dispatch(
         threat_grid = base_threat
     candidates = _select_candidate_cells(threat_grid, k=max(24, len(units) * 4), min_sep=3)
     blocked = p_act >= 0.70
+    ever_risky = active_by_step.max(axis=0) >= MAX_ROUTE_RISK
 
     orders: list[dict[str, Any]] = []
     if candidates and units:
@@ -189,6 +226,7 @@ def plan_organiser_dispatch(
         cost = np.zeros((n_u, n_c), dtype=np.float64)
         route_cache: dict[tuple[int, int], tuple[bool, float, float]] = {}
         paths: dict[tuple[int, int], list[tuple[int, int]]] = {}
+        risks: dict[tuple[int, int], float] = {}
         for i, u in enumerate(units):
             start_rc = (int(round(u.row)), int(round(u.col)))
             for j, (tr, tc, th) in enumerate(candidates):
@@ -203,6 +241,19 @@ def plan_organiser_dispatch(
                     route_cache[(i, j)] = (False, float("inf"), float("inf"))
                     cost[i, j] = UNREACHABLE_PENALTY
                     continue
+                risk = route_risk(route.path, active_by_step, u.speed_offroad)
+                if risk >= MAX_ROUTE_RISK:
+                    detour = a_star_path(
+                        start=start_rc,
+                        goal=(tr, tc),
+                        blocked=ever_risky & (_distance_to(tr, tc) > WORK_DISTANCE_CELLS),
+                        elevation_m=terrain.elevation_m,
+                        cell_size_m=100.0,
+                    )
+                    if detour is not None:
+                        route = detour
+                        risk = route_risk(route.path, active_by_step, u.speed_offroad)
+                risks[(i, j)] = risk
                 paths[(i, j)] = route.path
                 dist_cells = route.distance_m / 100.0
                 eta_steps = dist_cells / max(u.speed_offroad, 0.1)
@@ -211,6 +262,8 @@ def plan_organiser_dispatch(
                     cost[i, j] = dist_cells
                 else:
                     cost[i, j] = 0.08 * eta_steps - th
+                if risk >= MAX_ROUTE_RISK:
+                    cost[i, j] += UNSAFE_PENALTY
 
         row_ind, col_ind = linear_sum_assignment(cost)
         for ui, ci in zip(row_ind, col_ind):
@@ -229,13 +282,17 @@ def plan_organiser_dispatch(
                 r_cost_out = None
             p_a = float(p_act[tr, tc])
             p_n = float(p_new60[tr, tc])
-            action_type = "suppress" if p_a >= p_n else "firebreak"
+            risk = risks.get((ui, ci), 1.0)
+            held = not reachable or risk >= MAX_ROUTE_RISK
+            action_type = "hold" if held else "suppress" if p_a >= p_n else "firebreak"
             reach_tag = "A*-routed" if reachable else "unreachable"
             reason = (
                 f"{reach_tag}; p_active={p_a:.2f}, p_new60={p_n:.2f}, "
                 f"fuel={float(terrain.fuel_density[tr, tc]):.2f}, "
-                f"ETA={eta_steps:.1f} steps"
+                f"ETA={eta_steps:.1f} steps, route risk={risk:.0%}"
             )
+            if held:
+                reason = f"Held for crew safety: no route under {MAX_ROUTE_RISK:.0%} risk. {reason}"
             orders.append(
                 {
                     "unit_id": u.unit_id,
@@ -248,6 +305,7 @@ def plan_organiser_dispatch(
                     "route_distance_m": r_dist_out,
                     "route_cost": r_cost_out,
                     "reachable": reachable,
+                    "route_risk": round(risk, 3),
                     "eta_steps": eta_steps,
                     "capacity_cells": u.capacity,
                     "cooldown_steps": u.cooldown_steps,

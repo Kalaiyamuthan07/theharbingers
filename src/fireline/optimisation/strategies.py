@@ -28,6 +28,7 @@ class StrategyContext:
     seed: int
     replan_interval: int = 2
     wind_shift_threshold_deg: float = 25.0
+    p_active: np.ndarray | None = None  # chance each cell burns, when the fire is only estimated
 
 
 def _wind_angle_diff(a: float, b: float) -> float:
@@ -264,6 +265,8 @@ class O4SpreadCutting(Strategy):
             return []
         steps_left = (ctx.sim.burn_dur - ctx.batch.burn_age).clamp_min(0)
         caused = (ctx.sim.spread_potential(ctx.batch) * steps_left)[0].cpu().numpy()
+        if ctx.p_active is not None:
+            caused = caused * ctx.p_active  # likely fire outranks a guess of equal consequence
         threat = (caused / max(float(caused[active_mask].max()), 1e-6)).astype(np.float32)
         targets = _fleet_aware_targets(
             active_mask, threat, ctx.units, top_k=self.top_k, min_spacing=1.5

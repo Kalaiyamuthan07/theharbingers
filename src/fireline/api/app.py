@@ -32,8 +32,12 @@ from fireline.scenarios.adapter import (
 )
 from fireline.scenarios.importer import import_scenario_pipeline
 from fireline.scenarios.library import list_scenarios
+from fireline.services import blackout as _blackout_service  # noqa: F401
+from fireline.services import dispatch as _dispatch_service  # noqa: F401
 from fireline.simulation.engine import BURNED, BURNING, FireSim, load_sim_config
 
+# The service modules above are imported at startup on purpose: the page asks for a forecast and a
+# plan at the same moment, and first-time imports from two request threads can deadlock.
 IMPORTS_DIR = Path("data/imports")
 MISSION_DIR = Path("data/mission")
 SCENARIOS_DIR = Path("configs/scenarios")
@@ -414,6 +418,7 @@ def get_evaluation_suite() -> dict[str, Any]:
             for key, p in (
                 ("blackout_eval", REPORTS_DIR / "blackout_cal01_eval.json"),
                 ("ignition_given", REPORTS_DIR / "ignition_given_metrics.json"),
+                ("hidden_fire", REPORTS_DIR / "benchmark_hidden_fire.json"),
             )
         },
     }
@@ -630,6 +635,11 @@ def blackout_forecast(
         p_a30 = z["p_affected_30"]
         p_a60 = z["p_affected_60"]
         unc = z["uncertainty_now"]
+        offsets = (
+            dict(zip(z["source_offset_ids"].tolist(), z["source_offset_values"].tolist()))
+            if "source_offset_ids" in z
+            else {}
+        )
         obs = z["observed_count"]
     elif sid == "CAL01" or (reports and npz_p.exists()):
         from fireline.services.blackout import compute_forecast
@@ -639,6 +649,7 @@ def blackout_forecast(
         p_n30, p_n60 = fc.p_new_30, fc.p_new_60
         p_a30, p_a60 = fc.p_affected_30, fc.p_affected_60
         unc, obs = fc.uncertainty_now, fc.observed_count
+        offsets = fc.source_offsets
     else:
         raise HTTPException(
             status_code=404,
@@ -659,6 +670,7 @@ def blackout_forecast(
         "p_affected_60": np.round(p_a60, 3).tolist(),
         "uncertainty_now": np.round(unc, 3).tolist(),
         "observed_count": obs.astype(int).tolist(),
+        "source_offsets": {k: round(float(v), 3) for k, v in offsets.items()},
         "wind": _wind_payload(sid, checkpoint),
         "field_reports": [
             {"cell_id": x.cell_id, "state": x.state, "event_step": x.event_step} for x in reports

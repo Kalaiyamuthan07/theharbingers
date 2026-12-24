@@ -37,6 +37,7 @@ interface BlackoutForecastData {
   observed_count: number[][];
   uncertainty_now: number[][];
   wind: { speed_mps: number; from_deg: number } | null;
+  source_offsets?: Record<string, number>;
   field_reports: (MapReport & { event_step: number })[];
   sources: Record<string, { source_id: string; false_alarm_rate: number; miss_rate: number; n_obs: number; flagged_count: number }>;
   summary: {
@@ -51,6 +52,10 @@ interface BlackoutForecastData {
   truth_affected_now?: number[][];
   truth_burning_now?: number[][];
 }
+
+/** Reading offset (0 to 1 scale) above which a source is shown as faulty. */
+const FAULT_OFFSET = 0.06;
+const isFaulty = (offset: number) => Math.abs(offset) >= FAULT_OFFSET;
 
 function doubtColor(v: number): string {
   if (v < 0.03) return "#1b222a";
@@ -97,6 +102,7 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
     missing_fields: string[];
   } | null>(null);
   const [msgStatus, setMsgStatus] = useState<string | null>(null);
+  const offsetOf = (id: string) => data?.source_offsets?.[id] ?? 0;
   const mainRef = useRef<HTMLCanvasElement | null>(null);
   const truthRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -285,13 +291,16 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
                 <div key={s.source_id} className="source-row">
                   <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}>
                     <span>{s.source_id}</span>
-                    <span className={s.false_alarm_rate > 0.2 ? "pill pill-warn" : "pill pill-ok"}>
-                      {s.false_alarm_rate > 0.2 ? "Noisy" : "Reliable"}
+                    <span className={isFaulty(offsetOf(s.source_id)) ? "pill pill-warn" : "pill pill-ok"}>
+                      {isFaulty(offsetOf(s.source_id)) ? "Fault" : "Normal"}
                     </span>
                   </div>
                   <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
-                    False alarm: {(s.false_alarm_rate * 100).toFixed(1)}% · Miss:{" "}
-                    {(s.miss_rate * 100).toFixed(1)}% · Flagged: {s.flagged_count}
+                    {isFaulty(offsetOf(s.source_id))
+                      ? `Reading ${Math.abs(offsetOf(s.source_id) * 100).toFixed(0)} points too ${
+                          offsetOf(s.source_id) > 0 ? "hot" : "cold"
+                        }. Corrected in this estimate.`
+                      : "Reads as expected on ground that is not burning."}
                   </div>
                 </div>
               ))}
@@ -380,6 +389,11 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
                 <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
                   Dispatch orders (U1–U6)
                 </div>
+                {orders.some((o) => o.action_type === "hold") && (
+                  <p style={{ fontSize: 12, margin: "0 0 8px" }}>
+                    Held crews have no route with less than a 25% chance of meeting fire.
+                  </p>
+                )}
                 {ordersErr && (
                   <div className="notice-error" style={{ marginBottom: 8 }}>
                     {ordersErr}
@@ -401,7 +415,7 @@ export function BlackoutWorkbench({ mode }: { mode: "situation" | "forecast" }) 
                           <tr key={o.unit_id} title={o.reason}>
                             <td className="mono"><strong>{o.unit_id}</strong></td>
                             <td className="mono">{o.target_cell}</td>
-                            <td>{o.action_type}</td>
+                            <td>{o.action_type === "hold" ? <span className="pill pill-warn">Hold</span> : o.action_type}</td>
                             <td className="num mono">{o.eta_steps} st</td>
                           </tr>
                         ))}

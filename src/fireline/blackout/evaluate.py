@@ -16,6 +16,7 @@ import numpy as np
 
 from fireline.blackout.estimator import run_ensemble_estimator
 from fireline.blackout.forecast import ForecastOutput, generate_forecast
+from fireline.blackout.local_filter import run_local_filter
 from fireline.blackout.packets import (
     DEFAULT_RAW_DIR,
     load_calibration_truth,
@@ -23,6 +24,7 @@ from fireline.blackout.packets import (
     load_terrain,
 )
 from fireline.blackout.reliability import default_equal_reliability, fit_source_reliability
+from fireline.blackout.sensors import fit_sensor_model
 from fireline.simulation.engine import FireSim, load_sim_config
 
 DEFAULT_N_MEMBERS = 96
@@ -123,6 +125,12 @@ VARIANT_DEFS: dict[str, dict[str, Any]] = {
     "A3": {"kernel": True, "obs": True, "trust": "equal", "label": "+ sensors, equal trust"},
     "A4": {"kernel": True, "obs": True, "trust": "learned", "label": "+ learned source trust"},
     "A5": {"kernel": True, "obs": True, "trust": "learned", "label": "+ localised weights"},
+    "A6": {
+        "kernel": True,
+        "obs": True,
+        "trust": "density",
+        "label": "Local filter, fault correction",
+    },
 }
 _FIELDS = ("active_now", "affected_now", "new_30", "new_60")
 _METRICS = ("brier", "log_loss", "pr_auc", "iou")
@@ -148,6 +156,24 @@ def _score_job(job: tuple[str, int, int, str, str, int, tuple[int, ...]]) -> dic
         else default_equal_reliability()
     )
     sim = FireSim(cfg, device="cpu")
+    if vid == "A6":
+        local = run_local_filter(
+            sim=sim,
+            stream=stream,
+            terrain=load_terrain(raw_dir),
+            checkpoint=ck,
+            sensor_model=fit_sensor_model(stream, truth, fit_cutoffs),
+            n_members=n_members,
+            seed=seed,
+            **estimator_options(cfg, vid),
+        )
+        fc = generate_forecast(sim, local, seed=seed + 1000)
+        return {
+            "variant": vid,
+            "checkpoint": ck,
+            "seed": seed,
+            "scores": score_forecast(fc, truth[ck]),
+        }
     est = run_ensemble_estimator(
         sim=sim,
         stream=stream,
@@ -215,7 +241,7 @@ def evaluate_cal01_variants(
         "seeds": list(seeds),
         "n_members": members,
         "sim_config": str(sim_cfg_path),
-        "shipped_variant": "A5",
+        "shipped_variant": "A6",
         "learned_source_reliability": {k: v.to_dict() for k, v in learned_rel.items()},
         "constant_guess": _constant_guess_scores(truth, fit_cutoffs, eval_cutoffs),
         "variants": results,

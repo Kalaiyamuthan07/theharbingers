@@ -7,10 +7,11 @@ Built for Ooty Hacks 2026, Mission 01 (The Fireline) and the 12th-hour mission (
 
 | Result | Fireline | Comparison |
 |---|---:|---:|
-| Burned area found (IoU, CAL01 steps 54 and 66) | **0.87** | 0.22 with formula physics and no sensors |
-| New fire within 60 min (PR-AUC) | **0.45** | 0.10 by chance |
-| Area lost, 100 simulated fires | **90 ha** | 391 ha sending each crew to the nearest flames |
-| Fires contained within 5 hours | **97%** | 7% |
+| Burned area found (IoU, CAL01 steps 54 and 66) | **0.91** | 0.22 with formula physics and no sensors |
+| New fire within 60 min (PR-AUC) | **0.62** | 0.10 by chance |
+| Area lost, 100 simulated fires, crews see the true fire | **90 ha** | 391 ha sending each crew to the nearest flames |
+| Area lost, 30 simulated fires, crews see only our estimate | **248 ha** | 472 ha |
+| Fires contained within 5 hours, true fire visible | **97%** | 7% |
 
 ## Run it
 
@@ -24,19 +25,20 @@ uv run python fireline.py start          # http://127.0.0.1:8000
 
 Trained models and frozen forecasts are in the repository. Extract the organiser zip into `data/01_raw/` for
 live CAL01 replay, dispatch plans and field reports. `uv run python fireline.py doctor` lists anything missing.
-[docs/demo_script.md](docs/demo_script.md) is a three-minute tour.
+See the [slides](docs/pitch/fireline_slides.pdf), the [three-minute demo](docs/demo_script.md) and the
+[video script](docs/video_script.md).
 
 ## How each judging criterion is met
 
 | Criterion | What we do | Evidence |
 |---|---|---|
 | Data quality and preprocessing | Unit conversion, duplicates, -999 and impossible values, late packets, per-source flags, drift | Data tab, `reports/data_quality.json`, `blackout/packets.py` |
-| Predictive model performance | Learned spread kernel, particle filter, ablation against five baselines | `reports/blackout_cal01_eval.json` |
+| Predictive model performance | Learned spread kernel, local particle filter, live sensor fault correction, step-by-step ablation | `reports/blackout_cal01_eval.json` |
 | Simulation accuracy and consistency | Spread law fitted to organiser transitions; tests for wind, slope, moisture and determinism | `simulation/engine.py`, `tests/test_physics_sanity.py` |
-| Allocation and coordination | Hungarian assignment, A* routes, capacity and cooldown, reasons for each order | `services/dispatch.py`, `optimisation/strategies.py` |
+| Allocation and coordination | Hungarian assignment, A* routes, capacity and cooldown, crew route safety, reasons for each order | `services/dispatch.py`, `optimisation/strategies.py` |
 | Burned area and containment time | 100 paired seeds with confidence intervals | `reports/benchmark_organiser.json` |
 | Resource use and travel | Drops and kilometres for every strategy | Same file |
-| Adaptability | 120° wind shift and wrong-model stress tests | Same file, `conditions` |
+| Adaptability | 120° wind shift, wrong fire model, and crews that cannot see the fire | Same file, and `reports/benchmark_hidden_fire.json` |
 | Functional implementation | One service layer behind the CLI, API and interface | `fireline.py`, `src/fireline/api/`, `web/` |
 
 Blackout objectives: reconstruction and 30/60-minute forecasts for every blind checkpoint are in
@@ -56,10 +58,13 @@ CAL01 steps 54 and 66, 5 seeds, 256 simulated fires each. Each row adds one idea
 | A2 Learned kernel, no sensors | 0.765 | 0.101 | 0.291 | 0.185 | 0.319 |
 | A3 + sensors, equal trust | 0.857 | 0.067 | 0.363 | 0.212 | 0.391 |
 | A4 + learned source trust | 0.867 | 0.062 | 0.393 | 0.232 | 0.429 |
-| **A5 + localised weights** | **0.871** | **0.059** | **0.432** | **0.245** | **0.448** |
+| A5 + localised weights | 0.871 | 0.059 | 0.432 | 0.245 | 0.448 |
+| **A6 Local filter, fault correction** | **0.908** | **0.042** | **0.622** | **0.389** | **0.622** |
 
-The biggest gain comes from replacing a hand-written spread formula with a law learned from the organisers'
-`historical_transitions.csv`. Settings were chosen on steps 18, 30 and 42 only. Steps 54 and 66 were not used for
+Two ideas matter most. A2 replaces a hand-written spread formula with a law learned from the organisers'
+`historical_transitions.csv`. A6 lets each part of the map keep its own best-matching simulated fires, uses the full
+heat reading instead of a hot/not-hot cut-off, and corrects faulty sources live. Without any labels it finds that
+DRONE_B reads hot from about step 24 to 50 and GROUND_A reads cold from about step 36 to 54. Settings were chosen on steps 18, 30 and 42 only. Steps 54 and 66 were not used for
 fitting, but we did look at them during development, so read them as development results.
 
 ### Dispatch
@@ -87,7 +92,30 @@ Crews available (O4): 1 → 453 ha, 2 → 373 ha, 3 → 281 ha, 4 → 146 ha, 5 
 
 **Where O4 does not help:** in our older synthetic test world, with random terrain, a smaller mixed fleet and the
 formula fire model, O4 lost more area than B2 in 5 of 6 conditions (`reports/robustness_results.json`).
-In this benchmark crews also see the true fire, not the Blackout estimate.
+In this benchmark crews also see the true fire. The next test removes that advantage.
+
+### Dispatch when crews cannot see the fire
+
+30 fires. The true fire becomes sensor packets with the real CAL01 timing and delays, plus DRONE_B and GROUND_A
+faults moved earlier so they fall inside the run. Crews
+plan only on the filter's estimate and learn the truth within two cells of where they stand.
+
+| Condition | Strategy | Area lost, ha (95% CI) | Contained | Trips to cells not burning | Area lost seeing the true fire, ha |
+|---|---|---:|---:|---:|---:|
+| Steady wind | B2 nearest crew | 472 (421–518) | 3% | 18 | 429 |
+| Steady wind | O1 risk-weighted | 436 (380–482) | 7% | 7 | 318 |
+| Steady wind | **O4 spread-cutting** | 248 (209–289) | 13% | 25 | 94 |
+| Wind turns 120° | B2 nearest crew | 453 (403–497) | 3% | 26 | 398 |
+| Wind turns 120° | O1 risk-weighted | 426 (379–468) | 3% | 9 | 338 |
+| Wind turns 120° | **O4 spread-cutting** | 250 (204–295) | 30% | 26 | 98 |
+
+The filter and the simulated fire share one spread law, so expect smaller gains on real fires.
+
+### Crew safety
+
+The live planner checks every route against the forecast for the time the crew would be there. If the chance of
+meeting fire is 25% or more it looks for a detour, and if none exists the crew is held and the order says why. The
+simulated benchmarks above do not apply this rule.
 
 ### Next-step ignition on organiser data
 
@@ -117,6 +145,7 @@ uv run python fireline.py evaluate --run            # ablation table
 uv run python fireline.py blackout --scenario BLIND01
 uv run python fireline.py blackout --scenario BLIND02
 uv run python scripts/benchmark_organiser.py        # dispatch, stress tests and fleet curve
+uv run python scripts/benchmark_hidden_fire.py      # crews plan on the estimate (slow)
 uv run python fireline.py data-report               # data quality and drift
 uv run python scripts/export_demo.py                # recorded copy for static hosting
 uv run ruff check src tests && uv run pytest
