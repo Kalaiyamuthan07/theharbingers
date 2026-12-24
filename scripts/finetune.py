@@ -15,8 +15,8 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from fireline.models.evaluate import mask_metrics
-from fireline.models.spread_net import ResidualSpreadUNet
+from prometheus.models.evaluate import mask_metrics
+from prometheus.models.spread_net import ResidualSpreadUNet
 
 
 def finetune_and_maybe_promote(

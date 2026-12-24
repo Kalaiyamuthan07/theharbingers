@@ -10,13 +10,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from fireline.api.app import app
-from fireline.data.organiser import (
+from prometheus.api.app import app
+from prometheus.data.organiser import (
     load_organiser_resources,
     load_organiser_terrain,
     load_organiser_weather,
 )
-from fireline.services.dispatch import plan_organiser_dispatch
+from prometheus.services.dispatch import plan_organiser_dispatch
 
 _HAS_RAW = (Path("data/01_raw/core_reference") / "resources.csv").exists()
 _HAS_BLIND01 = (Path("reports/blind/BLIND01") / "BLIND01_step42_forecast.npz").exists()
@@ -57,7 +57,7 @@ def test_unknown_scenario_rejected_in_service_api_and_cli() -> None:
     proc = subprocess.run(
         [
             sys.executable,
-            "fireline.py",
+            "prometheus.py",
             "plan",
             "--scenario",
             "NO_SUCH_SCENARIO",
@@ -90,7 +90,7 @@ def test_plan_uses_organiser_units_and_blackout_probs() -> None:
     cli_res = subprocess.run(
         [
             sys.executable,
-            "fireline.py",
+            "prometheus.py",
             "plan",
             "--scenario",
             "BLIND01",

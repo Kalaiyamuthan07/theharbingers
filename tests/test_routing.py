@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from fireline.optimisation.routing import a_star_path
+from prometheus.optimisation.routing import a_star_path
 
 
 def test_path_routes_around_burning_wall() -> None:

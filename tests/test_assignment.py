@@ -2,10 +2,10 @@
 
 import numpy as np
 
-from fireline.agents.units import AgentUnit, UnitState
-from fireline.optimisation.assignment import TargetCandidate, hungarian_assign
-from fireline.optimisation.firebreak import plan_dozer_firebreaks
-from fireline.simulation.engine import BURNING, UNBURNED
+from prometheus.agents.units import AgentUnit, UnitState
+from prometheus.optimisation.assignment import TargetCandidate, hungarian_assign
+from prometheus.optimisation.firebreak import plan_dozer_firebreaks
+from prometheus.simulation.engine import BURNING, UNBURNED
 
 
 def test_hungarian_excludes_cooldown_and_refill_units():

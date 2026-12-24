@@ -56,7 +56,7 @@ export function WhatIfTab() {
         <div>
           <h2 className="page-title">What-If & Explainable Dispatch</h2>
           <p className="page-desc">
-            Test wind shifts and moisture changes with planned dozer firebreaks and unit assignments.
+            Change wind and fuel moisture on a generated landscape (synthetic) and see the fire and the crew plan respond.
           </p>
         </div>
       </div>
@@ -68,9 +68,9 @@ export function WhatIfTab() {
               <canvas ref={ref} className="sim-canvas" />
             </div>
             <div className="legend">
-              <span className="legend-item"><span className="swatch" style={{ background: "#f1f5f9" }} /> Low risk</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#b92d0c" }} /> High risk</span>
-              <span className="legend-item"><span className="swatch" style={{ background: "#eab308" }} /> Planned Firebreak</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#171d24", border: "1px solid var(--border-strong)" }} /> Low risk</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#ff4d1c" }} /> High risk</span>
+              <span className="legend-item"><span className="swatch" style={{ background: "#00c2d1" }} /> Planned Firebreak</span>
             </div>
           </div>
 

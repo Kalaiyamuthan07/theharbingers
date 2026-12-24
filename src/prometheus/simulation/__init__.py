@@ -1,0 +1,1 @@
+"""Vectorised PyTorch wildfire simulator."""

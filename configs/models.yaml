@@ -1,7 +1,7 @@
 # PyTorch predictive model hyperparameters (no TensorFlow or Keras)
 tracking:
   mlflow_uri: "sqlite:///mlruns/mlflow.db"
-  experiment_name: "fireline"
+  experiment_name: "prometheus"
   champion_alias: "champion"
 
 ignition:

@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fireline.optimisation.routing import a_star_path
-from fireline.services.dispatch import plan_organiser_dispatch
+from prometheus.optimisation.routing import a_star_path
+from prometheus.services.dispatch import plan_organiser_dispatch
 
 _HAS_RAW = (Path("data/01_raw/core_reference") / "resources.csv").exists()
 _HAS_BLIND01 = (Path("reports/blind/BLIND01") / "BLIND01_step42_forecast.npz").exists()

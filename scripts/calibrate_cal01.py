@@ -20,17 +20,17 @@ import pandas as pd
 import torch
 import yaml
 
-from fireline.blackout.evaluate import score_forecast
-from fireline.blackout.forecast import generate_forecast
-from fireline.blackout.local_filter import run_local_filter
-from fireline.blackout.packets import (
+from prometheus.blackout.evaluate import score_forecast
+from prometheus.blackout.forecast import generate_forecast
+from prometheus.blackout.local_filter import run_local_filter
+from prometheus.blackout.packets import (
     DEFAULT_RAW_DIR,
     load_calibration_truth,
     load_packet_stream,
     load_terrain,
 )
-from fireline.blackout.sensors import fit_sensor_model
-from fireline.simulation.engine import FireSim, load_sim_config
+from prometheus.blackout.sensors import fit_sensor_model
+from prometheus.simulation.engine import FireSim, load_sim_config
 
 FIT_CHECKPOINTS = (18, 30, 42)
 TRAIN_SCENARIOS_BELOW = 84

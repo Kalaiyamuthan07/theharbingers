@@ -139,7 +139,7 @@ export function drawFireMap(
 export async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
   if (!(r.headers.get("content-type") ?? "").includes("application/json")) {
-    throw new Error("The Fireline API did not answer. Start it with: python fireline.py start");
+    throw new Error("The Prometheus API did not answer. Start it with: python prometheus.py start");
   }
   const body = await r.json();
   if (!r.ok) throw new Error(String(body.detail ?? `Request failed (${r.status})`));

@@ -5,16 +5,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from fireline.blackout.estimator import run_ensemble_estimator
-from fireline.blackout.forecast import generate_forecast
-from fireline.blackout.packets import (
+from prometheus.blackout.estimator import run_ensemble_estimator
+from prometheus.blackout.forecast import generate_forecast
+from prometheus.blackout.packets import (
     DEFAULT_RAW_DIR,
     PacketStream,
     ThermalPacket,
     load_packet_stream,
     load_terrain,
 )
-from fireline.simulation.engine import FireSim, load_sim_config
+from prometheus.simulation.engine import FireSim, load_sim_config
 
 pytestmark = pytest.mark.skipif(
     not (DEFAULT_RAW_DIR / "thermal_packets.csv").exists(),
@@ -94,7 +94,7 @@ def test_estimator_output_unchanged_by_future_packets() -> None:
 
 def test_isolated_false_positive_does_not_ignite_far_cell() -> None:
     """Task 1 regression: an isolated confident report far from fire must ignite nothing."""
-    from fireline.blackout.packets import rc_to_cell_id
+    from prometheus.blackout.packets import rc_to_cell_id
 
     sim = FireSim(load_sim_config("configs/cal01_fit.yaml"), device="cpu")
     terr = load_terrain(DEFAULT_RAW_DIR)
@@ -123,8 +123,8 @@ def test_isolated_false_positive_does_not_ignite_far_cell() -> None:
 
 def test_cal01_fit_affected_iou_at_least_065() -> None:
     """Regression gate: affected IoU on CAL01 fit cutoffs (18, 30, 42) must stay >= 0.65."""
-    from fireline.blackout.packets import load_calibration_truth
-    from fireline.blackout.reliability import default_equal_reliability
+    from prometheus.blackout.packets import load_calibration_truth
+    from prometheus.blackout.reliability import default_equal_reliability
 
     sim = FireSim(load_sim_config("configs/cal01_fit.yaml"), device="cpu")
     terr = load_terrain(DEFAULT_RAW_DIR)
@@ -170,7 +170,7 @@ def test_probability_floor_preserves_identities_and_bounds() -> None:
 
 
 def test_pr_auc_numpy_constant_prediction_equals_base_rate() -> None:
-    from fireline.blackout.evaluate import _pr_auc_numpy
+    from prometheus.blackout.evaluate import _pr_auc_numpy
 
     y = np.zeros(100, dtype=np.float32)
     y[40:50] = 1.0  # middle block so row-major order would bias naive PR-AUC

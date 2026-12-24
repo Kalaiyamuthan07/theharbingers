@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from fireline.integrations.adaption.client import AdaptionClient, _assert_safe_upload_path
-from fireline.reports_reader import parse_report_rules
+from prometheus.integrations.adaption.client import AdaptionClient, _assert_safe_upload_path
+from prometheus.reports_reader import parse_report_rules
 
 
 def test_adaption_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None:

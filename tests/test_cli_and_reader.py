@@ -1,4 +1,4 @@
-"""Tests for unified CLI (`src/fireline/cli.py`) and offline rules report reader."""
+"""Tests for unified CLI (`src/prometheus/cli.py`) and offline rules report reader."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 import subprocess
 import sys
 
-from fireline.reports_reader import parse_report_rules
+from prometheus.reports_reader import parse_report_rules
 
 
 def test_rules_parser_extracts_known_fields_and_requires_confirmation() -> None:
@@ -35,7 +35,7 @@ def test_rules_parser_leaves_unknown_location_blank() -> None:
 
 def test_cli_doctor_and_evaluate_json() -> None:
     doc = subprocess.run(
-        [sys.executable, "fireline.py", "doctor", "--json"],
+        [sys.executable, "prometheus.py", "doctor", "--json"],
         capture_output=True,
         text=True,
         check=False,
@@ -50,7 +50,7 @@ def test_cli_doctor_and_evaluate_json() -> None:
         assert body["ok"] is True
 
     ev = subprocess.run(
-        [sys.executable, "fireline.py", "evaluate", "--json"],
+        [sys.executable, "prometheus.py", "evaluate", "--json"],
         capture_output=True,
         text=True,
         check=False,
@@ -65,7 +65,7 @@ def test_cli_parse_report_json() -> None:
     res = subprocess.run(
         [
             sys.executable,
-            "fireline.py",
+            "prometheus.py",
             "parse-report",
             "Ground crew confirms no fire at C0042",
             "--json",
@@ -85,7 +85,7 @@ def test_cli_parse_report_json() -> None:
 def test_api_parse_and_confirm_report() -> None:
     from fastapi.testclient import TestClient
 
-    from fireline.api.app import app
+    from prometheus.api.app import app
 
     client = TestClient(app)
     r = client.post("/reports/parse", json={"text": "DRONE_A sees fire at C2015 moving E, 85%"})
@@ -130,22 +130,22 @@ def test_rules_parser_negation_rowcol_multicell_and_unknown() -> None:
 
 
 def test_package_imports_from_repo_root_despite_launcher_name() -> None:
-    """Regression: fireline.py used to shadow the package for uvicorn and python -m."""
+    """Regression: prometheus.py used to shadow the package for uvicorn and python -m."""
     res = subprocess.run(
-        [sys.executable, "-c", "import fireline.api.app as a; print(a.app.title)"],
+        [sys.executable, "-c", "import prometheus.api.app as a; print(a.app.title)"],
         capture_output=True,
         text=True,
         check=False,
     )
     assert res.returncode == 0, res.stderr
-    assert "Fireline API" in res.stdout
+    assert "Prometheus API" in res.stdout
 
 
 def test_api_loads_blackout_modules_at_startup() -> None:
     """Regression: two first requests importing these lazily at once could deadlock (HTTP 500)."""
     code = (
-        "import sys, fireline.api.app; "
-        "print(all(f'fireline.services.{m}' in sys.modules for m in ('blackout', 'dispatch')))"
+        "import sys, prometheus.api.app; "
+        "print(all(f'prometheus.services.{m}' in sys.modules for m in ('blackout', 'dispatch')))"
     )
     res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert res.stdout.strip() == "True", res.stderr

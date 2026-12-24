@@ -1,6 +1,6 @@
 # Three-minute demo script
 
-Turn Wi-Fi off first. Then run `uv run python fireline.py start` and open `http://127.0.0.1:8000`.
+Turn Wi-Fi off first. Then run `uv run python prometheus.py start` and open `http://127.0.0.1:8000`.
 
 | Time | Show | Say |
 |---|---|---|

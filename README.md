@@ -1,11 +1,14 @@
-# Fireline
+# PROMETHEUS
 
-Fireline shows what is probably burning, how sure it is, where fire is likely to go in the next 30 and 60
+**Predictive Remote Observation and Monitoring for Environmental Threats, Wildfire Early Warning and Understanding
+Systems**
+
+Prometheus shows what is probably burning, how sure it is, where fire is likely to go in the next 30 and 60
 minutes, and where to send six crews, even when sensors are missing, late or wrong. It runs fully offline.
 
 Built for Ooty Hacks 2026, Mission 01 (The Fireline) and the 12th-hour mission (The Blackout).
 
-| Result | Fireline | Comparison |
+| Result | Prometheus | Comparison |
 |---|---:|---:|
 | Burned area found (IoU, CAL01 steps 54 and 66) | **0.91** | 0.22 with formula physics and no sensors |
 | New fire within 60 min (PR-AUC) | **0.62** | 0.10 by chance |
@@ -20,13 +23,30 @@ Needs [uv](https://docs.astral.sh/uv/) and Node 20 or later. PyTorch is CPU-only
 ```bash
 uv sync --extra ml --extra dev
 cd web && npm ci && npm run build && cd ..
-uv run python fireline.py start          # http://127.0.0.1:8000
+uv run python prometheus.py start          # http://127.0.0.1:8000
 ```
 
 Trained models and frozen forecasts are in the repository. Extract the organiser zip into `data/01_raw/` for
-live CAL01 replay, dispatch plans and field reports. `uv run python fireline.py doctor` lists anything missing.
-See the [slides](docs/pitch/fireline_slides.pdf), the [three-minute demo](docs/demo_script.md) and the
-[video script](docs/video_script.md).
+live CAL01 replay, dispatch plans and field reports. `uv run python prometheus.py doctor` lists anything missing.
+See the [three-minute demo](docs/demo_script.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    P[Sensor packets<br/>late, faulty, conflicting] --> G[Availability gate<br/>only packets that have arrived]
+    G --> F[Local particle filter<br/>256 simulated fires]
+    H[Organiser spread records] --> K[Learned spread law] --> F
+    F <--> S[Live sensor fault correction]
+    R[Radio reports<br/>confirmed by a person] --> F
+    F --> M[Fire now, +30 and +60 minutes<br/>with uncertainty]
+    M --> D[Crew orders<br/>with route safety and reasons]
+```
+
+1. **Learn the spread law** from 12,000 organiser records of fire passing, or not passing, to a neighbouring cell.
+2. **Track the hidden fire** with 256 simulated fires. Each area of the map keeps the ones that fit its own readings.
+3. **Catch faulty sensors** by comparing sources over ground that is not burning. No labels are needed.
+4. **Send crews** to the cells that would light the most new fire, on routes checked against the forecast.
 
 ## How each judging criterion is met
 
@@ -39,7 +59,7 @@ See the [slides](docs/pitch/fireline_slides.pdf), the [three-minute demo](docs/d
 | Burned area and containment time | 100 paired seeds with confidence intervals | `reports/benchmark_organiser.json` |
 | Resource use and travel | Drops and kilometres for every strategy | Same file |
 | Adaptability | 120° wind shift, wrong fire model, and crews that cannot see the fire | Same file, and `reports/benchmark_hidden_fire.json` |
-| Functional implementation | One service layer behind the CLI, API and interface | `fireline.py`, `src/fireline/api/`, `web/` |
+| Functional implementation | One service layer behind the CLI, API and interface | `prometheus.py`, `src/prometheus/api/`, `web/` |
 
 Blackout objectives: reconstruction and 30/60-minute forecasts for every blind checkpoint are in
 `reports/blind/` as CSV and NPZ, one row per cell. Every read passes through `visible_packets(checkpoint)`, so
@@ -141,17 +161,30 @@ messages; the app uses the offline rules parser instead.
 ```bash
 uv run python scripts/train_ignition_given.py       # ignition table
 uv run python scripts/calibrate_cal01.py            # learn the kernel, tune on steps 18, 30, 42
-uv run python fireline.py evaluate --run            # ablation table
-uv run python fireline.py blackout --scenario BLIND01
-uv run python fireline.py blackout --scenario BLIND02
+uv run python prometheus.py evaluate --run            # ablation table
+uv run python prometheus.py blackout --scenario BLIND01
+uv run python prometheus.py blackout --scenario BLIND02
 uv run python scripts/benchmark_organiser.py        # dispatch, stress tests and fleet curve
 uv run python scripts/benchmark_hidden_fire.py      # crews plan on the estimate (slow)
-uv run python fireline.py data-report               # data quality and drift
+uv run python prometheus.py data-report               # data quality and drift
 uv run python scripts/export_demo.py                # recorded copy for static hosting
 uv run ruff check src tests && uv run pytest
 ```
 
 Seeds are fixed. Each blind run has a manifest with its config hash, seed, settings and packet counts.
+
+## Is it ready for public use?
+
+**Not for live emergencies.** It is a working prototype and a decision-support demo. It suits training, exercises
+and research today. Before anyone relies on it during a real fire it needs:
+
+- validation on recorded real fires, not only one labelled synthetic scenario
+- trials with fire services, and their approval of the crew safety rule
+- live data feeds, real maps and roads instead of a fixed 64 x 64 grid
+- sign-in, roles, an audit trail and encrypted transport. The API has no login and listens on this computer only
+
+Already in place: it runs offline, a person approves every radio report, uploads and run sizes are limited, uncertainty
+is always shown, and known limits are written down in [docs/limitations.md](docs/limitations.md).
 
 ## Read more
 

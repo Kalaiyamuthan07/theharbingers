@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from fireline.api.app import app
+from prometheus.api.app import app
 
 client = TestClient(app)
 
@@ -18,7 +18,7 @@ client = TestClient(app)
     reason="Local reports/pareto_results.json not present",
 )
 def test_pareto_serves_saved_real_runs_without_scaling_proxy() -> None:
-    app_src = Path("src/fireline/api/app.py").read_text(encoding="utf-8")
+    app_src = Path("src/prometheus/api/app.py").read_text(encoding="utf-8")
     assert "** 0.72" not in app_src
 
     pareto_p = Path("reports/pareto_results.json")

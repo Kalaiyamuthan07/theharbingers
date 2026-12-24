@@ -1,9 +1,9 @@
-"""Thin CLI entry point for importing and analysing a new Fireline scenario."""
+"""Thin CLI entry point for importing and analysing a new Prometheus scenario."""
 
 import argparse
 import json
 
-from fireline.scenarios.importer import import_scenario_pipeline
+from prometheus.scenarios.importer import import_scenario_pipeline
 
 
 def main() -> None:

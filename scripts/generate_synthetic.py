@@ -2,11 +2,11 @@
 
 import argparse
 
-from fireline.models.train import generate_synthetic_datasets
+from prometheus.models.train import generate_synthetic_datasets
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate synthetic Fireline datasets.")
+    parser = argparse.ArgumentParser(description="Generate synthetic Prometheus datasets.")
     parser.add_argument("--config", default="configs/sim.yaml")
     parser.add_argument("--episodes", type=int, default=48)
     parser.add_argument("--seed", type=int, default=42)

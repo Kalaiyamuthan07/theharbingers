@@ -3,11 +3,11 @@
 import argparse
 import json
 
-from fireline.models.train import train_and_evaluate_spread
+from prometheus.models.train import train_and_evaluate_spread
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train Fireline spread surrogate.")
+    parser = argparse.ArgumentParser(description="Train Prometheus spread surrogate.")
     parser.add_argument("--config", default="configs/models.yaml")
     parser.add_argument("--data", default="data/processed/synthetic/spread_sequences.npz")
     parser.add_argument("--epochs", type=int, default=12)

@@ -1,4 +1,4 @@
-"""Phase 4 tests: fireline.py blackout CLI output files and manifest integrity."""
+"""Phase 4 tests: prometheus.py blackout CLI output files and manifest integrity."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def test_blackout_cli_writes_forecasts_and_manifest(tmp_path: Path) -> None:
     out_dir = tmp_path / "blind_out"
     cmd = [
         sys.executable,
-        "fireline.py",
+        "prometheus.py",
         "blackout",
         "--scenario",
         "CAL01",
@@ -62,7 +62,7 @@ def test_blackout_cli_writes_forecasts_and_manifest(tmp_path: Path) -> None:
 def test_blackout_geojson_export_endpoint() -> None:
     from fastapi.testclient import TestClient
 
-    from fireline.api.app import app
+    from prometheus.api.app import app
 
     client = TestClient(app)
     res = client.get("/blackout/export/BLIND01/42/geojson?min_prob=0.5")
@@ -82,7 +82,7 @@ def test_blackout_cli_is_deterministic_and_records_config_hash(tmp_path: Path) -
     out2 = tmp_path / "run2"
     base = [
         sys.executable,
-        "fireline.py",
+        "prometheus.py",
         "blackout",
         "--scenario",
         "CAL01",

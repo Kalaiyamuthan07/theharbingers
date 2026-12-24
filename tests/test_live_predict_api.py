@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from fireline.api.app import app
+from prometheus.api.app import app
 
 client = TestClient(app)
 

@@ -4,7 +4,7 @@ All 8 uploaded zip archives were extracted into `data/external/` (keeping `data/
 
 ## Inventory & Deduplication
 
-| Archive | File | SHA-256 (12) | Rows | Cols | Role in Fireline |
+| Archive | File | SHA-256 (12) | Rows | Cols | Role in Prometheus |
 |---|---|---|---:|---:|---|
 | `algerian_forest_fires` | `Algerian_forest_fires_dataset_UPDATE.csv` | `3be9ea1575c0` | 247 | 1* | Same dataset with banner header (see `archive_4`) |
 | `archive_4` | `Algerian_forest_fires_dataset.csv` | `8b7a56c6cbd1` | 243 clean | 14 | **Real ignition classification** (`fire` / `not fire` from weather + FWI) |

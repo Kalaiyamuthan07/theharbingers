@@ -19,13 +19,13 @@ from scipy.stats import wilcoxon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from fireline.data.organiser import (
+from prometheus.data.organiser import (
     load_organiser_terrain,
     load_organiser_weather,
 )
-from fireline.evaluation.organiser_episode import run_organiser_episode
-from fireline.evaluation.stats import bootstrap_ci
-from fireline.simulation.engine import FireSim, load_sim_config
+from prometheus.evaluation.organiser_episode import run_organiser_episode
+from prometheus.evaluation.stats import bootstrap_ci
+from prometheus.simulation.engine import FireSim, load_sim_config
 
 CONDITIONS: dict[str, tuple[int, float] | None] = {
     "steady_wind": None,

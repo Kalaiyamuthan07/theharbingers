@@ -1,6 +1,6 @@
-"""Unit state machine & constraint tests for Fireline agents."""
+"""Unit state machine & constraint tests for Prometheus agents."""
 
-from fireline.agents.units import AgentUnit, UnitState, load_fleet
+from prometheus.agents.units import AgentUnit, UnitState, load_fleet
 
 
 def test_load_fleet_from_config():
