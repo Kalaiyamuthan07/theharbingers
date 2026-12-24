@@ -7,6 +7,11 @@ Prometheus shows what is probably burning, how sure it is, where fire is likely 
 minutes, and where to send six crews, even when sensors are missing, late or wrong. It runs fully offline.
 
 Built for Ooty Hacks 2026, Mission 01 (The Fireline) and the 12th-hour mission (The Blackout).
+By **Tech Harbingers**.
+
+- **[Watch the demo (87 seconds)](https://youtu.be/CJMZxARlkCI)**: the wind shift, faulty sensor detection and crew orders
+- **[View the slides](https://drive.google.com/file/d/1PaZW8SnzEMSdf1Tk5AHGNm7AoZk7899S/view?usp=sharing)**: method, results and limits
+- **[Open the web preview](https://theharbingers.vercel.app)**: recorded results only. Run it locally for the full version
 
 | Result | Prometheus | Comparison |
 |---|---:|---:|
